@@ -166,7 +166,7 @@ function buildSlipHtml(
   </p>
 
   <div class="footer">
-    <span>STAR MEDIA CRM · Credit ledger (excluded from operating P&amp;L)</span>
+    <span>STAR MEDIA CRM · Credit ledger</span>
     <span class="no-print">Use Print → Save as PDF to keep a PDF copy</span>
   </div>
 

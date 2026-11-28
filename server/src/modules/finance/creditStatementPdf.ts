@@ -201,7 +201,7 @@ export function pipeCreditStatementPdf(
     y,
     { width: 762 }
   );
-  doc.text('STAR MEDIA CRM · Credit ledger (excluded from operating P&L)', 40, y + 16, { width: 762 });
+  doc.text('STAR MEDIA CRM · Credit ledger', 40, y + 16, { width: 762 });
 
   doc.end();
 }

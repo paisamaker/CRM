@@ -172,7 +172,7 @@ export function buildCreditSlipPdfBlob(input: SlipPdfInput): Blob {
     finalY + 20,
     { maxWidth: pageW - marginX * 2 }
   );
-  doc.text('STAR MEDIA CRM - Credit ledger (excluded from operating P&L)', marginX, finalY + 34);
+  doc.text('STAR MEDIA CRM - Credit ledger', marginX, finalY + 34);
 
   return doc.output('blob');
 }
