@@ -434,7 +434,7 @@ body.modal-open {
   }
 }
 
-/* Mobile shell: faster paint + comfortable touch targets */
+/* Mobile shell: readable type, touch targets, scrollable panels */
 @media (max-width: 767px) {
   html {
     font-size: 16px;
@@ -442,12 +442,17 @@ body.modal-open {
 
   body {
     background-attachment: scroll;
+    overscroll-behavior-y: none;
   }
 
   button,
   [role='button'],
   a {
     -webkit-tap-highlight-color: transparent;
+  }
+
+  .card {
+    border-radius: 14px;
   }
 
   .data-table {
@@ -457,6 +462,30 @@ body.modal-open {
   .data-table th,
   .data-table td {
     padding: 0.75rem 0.85rem;
+  }
+
+  /* Horizontal scroll regions stay usable without stretching the page */
+  .overflow-x-auto,
+  .table-scroll {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    max-width: 100%;
+  }
+
+  /* Prefer wrapping action bars instead of crushing controls */
+  .page-actions,
+  [data-mobile-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  /* Keep KPI / metric labels readable on narrow screens */
+  .text-\[9px\] {
+    font-size: 11px !important;
+  }
+  .text-\[10px\] {
+    font-size: 11px !important;
   }
 }
 

@@ -62,7 +62,9 @@ export function Skeleton({ className }: { className?: string }) {
 export function TableShell({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <Card className={cn('overflow-hidden p-0', className)}>
-      <div className="overflow-x-auto">{children}</div>
+      <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+        {children}
+      </div>
     </Card>
   );
 }

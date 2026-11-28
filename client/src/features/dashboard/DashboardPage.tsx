@@ -288,18 +288,18 @@ function CeoDashboard() {
       {/* ========================================================= */}
       {/* 1. MAIN DASHBOARD HEADER & CONTROLS                       */}
       {/* ========================================================= */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pt-1">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--fg)] sm:text-2xl">
-            Welcome back, {user?.name ? user.name.split(' ')[0] : 'Director'} 👋
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pt-1">
+        <div className="min-w-0">
+          <h1 className="text-[1.25rem] font-bold tracking-tight text-[var(--fg)] sm:text-2xl">
+            Welcome back, {user?.name ? user.name.split(' ')[0] : 'Director'}
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
+          <p className="mt-0.5 text-xs text-[var(--fg-muted)] sm:text-sm">
             Here's what's happening with your business today.
           </p>
         </div>
 
         {/* Action Controls Bar */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2" data-mobile-actions>
           {/* Date Range Dropdown Selector */}
           <div className="relative">
             <button

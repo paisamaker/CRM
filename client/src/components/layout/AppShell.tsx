@@ -81,29 +81,30 @@ export function AppShell() {
   const contentPad = collapsed ? 'md:pl-[72px]' : 'md:pl-[235px]';
 
   return (
-    <div className="min-h-[100dvh] max-w-[100vw] overflow-x-hidden bg-[var(--bg)]">
+    <div className="flex min-h-[100dvh] max-w-[100vw] flex-col overflow-x-hidden bg-[var(--bg)]">
       {/* WhatsApp-style: hide CRM chrome on mobile while a chat thread is open */}
       <div className={cn(chatThreadOpen && 'max-md:hidden')}>
         <Sidebar />
       </div>
       <div
         className={cn(
-          'transition-[padding] duration-200',
+          'flex min-h-[100dvh] min-w-0 flex-1 flex-col transition-[padding] duration-200',
           contentPad,
           'pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]'
         )}
       >
-        <div className={cn(chatThreadOpen && 'max-md:hidden')}>
+        <div className={cn('shrink-0', chatThreadOpen && 'max-md:hidden')}>
           <Topbar title={title} breadcrumb="Workspace" />
         </div>
         <main
           className={cn(
+            'min-w-0 flex-1',
             isChatRoute
               ? cn(
                   'w-full overflow-hidden p-0',
                   chatThreadOpen ? 'h-[100dvh] md:h-[calc(100dvh-4rem)]' : 'h-[calc(100dvh-4rem)]'
                 )
-              : 'mx-auto w-full max-w-[1440px] px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-5 md:px-6 md:py-6 lg:px-8'
+              : 'mx-auto w-full max-w-[1440px] px-3.5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-5 md:px-6 md:py-6 lg:px-8'
           )}
         >
           <Outlet />

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -122,13 +123,22 @@ const sections: NavSection[] = [
   },
 ];
 
-function NavContent({ onNavigate }: { onNavigate?: () => void }) {
+function NavContent({
+  onNavigate,
+  forceExpanded = false,
+  onClose,
+}: {
+  onNavigate?: () => void;
+  forceExpanded?: boolean;
+  onClose?: () => void;
+}) {
   const user = useAuthStore((s) => s.user);
   const can = useAuthStore((s) => s.can);
   const clearSession = useAuthStore((s) => s.clearSession);
-  const collapsed = useUIStore((s) => s.sidebarCollapsed);
+  const storeCollapsed = useUIStore((s) => s.sidebarCollapsed);
   const setCollapsed = useUIStore((s) => s.setSidebarCollapsed);
   const navigate = useNavigate();
+  const collapsed = forceExpanded ? false : storeCollapsed;
 
   const qc = useQueryClient();
 
@@ -160,7 +170,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
         qc.invalidateQueries({ queryKey: ['notifications'] }),
       ]);
     } catch {
-      /* non-fatal — live badges still refresh on interval */
+      /* non-fatal */
     }
   }
 
@@ -176,12 +186,17 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   }
 
   return (
-    <div className="relative flex h-full flex-col justify-between overflow-hidden bg-[var(--bg-sidebar)] text-[var(--sidebar-fg)]">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[var(--bg-sidebar)] text-[var(--sidebar-fg)]">
       {/* Brand */}
-      <div className="relative z-10 border-b border-[var(--sidebar-border)] px-3 py-3">
+      <div
+        className={cn(
+          'relative z-10 flex shrink-0 items-center border-b border-[var(--sidebar-border)]',
+          forceExpanded ? 'gap-2 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]' : 'px-3 py-3'
+        )}
+      >
         {!collapsed ? (
-          <div className="flex items-center gap-2.5 px-1">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-white">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-white shadow-xs">
               <img
                 src="/images/starmedia_logo.webp"
                 alt="Star Media"
@@ -192,15 +207,15 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
               />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[13px] font-semibold tracking-tight text-[var(--fg)]">
+              <div className="truncate text-sm font-semibold tracking-tight text-[var(--fg)]">
                 Star Media
               </div>
-              <div className="truncate text-[11px] text-[var(--fg-muted)]">CRM</div>
+              <div className="truncate text-[11px] text-[var(--fg-muted)]">Agency CRM</div>
             </div>
           </div>
         ) : (
-          <div className="flex justify-center">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-white">
+          <div className="flex flex-1 justify-center">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-white">
               <img
                 src="/images/starmedia_logo.webp"
                 alt="Star Media"
@@ -209,10 +224,27 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           </div>
         )}
+        {onClose ? (
+          <button
+            type="button"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--fg-muted)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)]"
+            onClick={onClose}
+            aria-label="Close menu"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        ) : null}
       </div>
 
-      {/* Nav links */}
-      <nav className="relative z-10 flex-1 space-y-3.5 overflow-y-auto px-3 py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Nav links — scrollable */}
+      <nav
+        className={cn(
+          'relative z-10 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-3',
+          forceExpanded
+            ? '[scrollbar-width:thin] [-webkit-overflow-scrolling:touch]'
+            : '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+        )}
+      >
         {sections.map((section, idx) => {
           const items = section.items.filter((item) => {
             if (!user) return false;
@@ -231,11 +263,11 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
           return (
             <div key={section.label || idx}>
               {!collapsed && section.label ? (
-                <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--fg-muted)]">
+                <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--fg-muted)]">
                   {section.label}
                 </div>
               ) : null}
-              <div className="space-y-0.5">
+              <div className={cn('space-y-0.5', forceExpanded && 'space-y-1')}>
                 {items.map((item) => {
                   const badgeValue = item.badgeKey
                     ? formatBadge(badgeMap[item.badgeKey])
@@ -258,9 +290,10 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
                       }}
                       className={({ isActive }) =>
                         cn(
-                          'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+                          'group relative flex items-center gap-3 rounded-xl px-3 font-medium transition-colors',
+                          forceExpanded ? 'min-h-11 py-2.5 text-[14px]' : 'py-2 text-[13px]',
                           isActive
-                            ? 'bg-[var(--sidebar-active)] font-semibold text-white'
+                            ? 'bg-[var(--sidebar-active)] font-semibold text-white shadow-sm'
                             : 'text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--sidebar-fg-hover)]',
                           collapsed && 'justify-center px-0',
                           hasAlert && !isActive && 'bg-rose-50'
@@ -268,7 +301,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
                       }
                     >
                       <span className="relative shrink-0">
-                        <item.icon className="h-4 w-4" />
+                        <item.icon className={forceExpanded ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />
                         {hasAlert ? (
                           <span
                             className={cn(
@@ -280,7 +313,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
                       </span>
                       {!collapsed ? <span className="flex-1 truncate">{item.label}</span> : null}
                       {!collapsed && hasAlert ? (
-                        <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-rose-500 px-1.5 text-[10px] font-semibold text-white">
+                        <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-rose-500 px-1.5 text-[10px] font-semibold text-white">
                           {badgeValue}
                         </span>
                       ) : null}
@@ -294,13 +327,20 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       {/* Footer */}
-      <div className="relative z-10 space-y-2 border-t border-[var(--sidebar-border)] p-3">
-        <div className="flex items-center justify-between gap-1">
+      <div
+        className={cn(
+          'relative z-10 shrink-0 border-t border-[var(--sidebar-border)]',
+          forceExpanded
+            ? 'px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3'
+            : 'p-3'
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)]/60 px-2.5 py-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <UserAvatar
               name={user?.name || 'User'}
               avatar={user?.avatar}
-              className="h-8 w-8 shrink-0 rounded-full text-xs"
+              className="h-9 w-9 shrink-0 rounded-full text-xs"
             />
             {!collapsed && (
               <div className="min-w-0 text-left">
@@ -313,24 +353,26 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => void logout()}
-              className="rounded-md p-1.5 text-[var(--fg-muted)] transition hover:bg-rose-50 hover:text-rose-600"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--fg-muted)] transition hover:bg-rose-50 hover:text-rose-600"
               title="Log out"
               aria-label="Log out"
             >
               <LogOut className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              onClick={() => setCollapsed(!collapsed)}
-              className="rounded-md p-1.5 text-[var(--fg-muted)] transition hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--fg)]"
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-            </button>
+            {!forceExpanded ? (
+              <button
+                type="button"
+                onClick={() => setCollapsed(!storeCollapsed)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--fg-muted)] transition hover:bg-[var(--sidebar-bg-hover)] hover:text-[var(--fg)]"
+                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              >
+                {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -342,6 +384,33 @@ export function Sidebar() {
   const collapsed = useUIStore((s) => s.sidebarCollapsed);
   const mobileNavOpen = useUIStore((s) => s.mobileNavOpen);
   const setMobileNavOpen = useUIStore((s) => s.setMobileNavOpen);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.classList.add('modal-open');
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.classList.remove('modal-open');
+      document.body.style.overflow = prev;
+    };
+  }, [mobileNavOpen]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    }
+    function onResize() {
+      if (window.matchMedia('(min-width: 768px)').matches) setMobileNavOpen(false);
+    }
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [mobileNavOpen, setMobileNavOpen]);
 
   return (
     <>
@@ -355,23 +424,37 @@ export function Sidebar() {
         <NavContent />
       </aside>
 
-      {/* Mobile overlay */}
-      {mobileNavOpen ? (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-2xs" onClick={() => setMobileNavOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-[255px] flex-col bg-[var(--bg-sidebar)] shadow-2xl">
-            <button
-              type="button"
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)]"
-              onClick={() => setMobileNavOpen(false)}
-              aria-label="Close menu"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <NavContent onNavigate={() => setMobileNavOpen(false)} />
-          </aside>
-        </div>
-      ) : null}
+      {/* Mobile drawer */}
+      <div
+        className={cn(
+          'fixed inset-0 z-50 md:hidden',
+          mobileNavOpen ? 'pointer-events-auto' : 'pointer-events-none'
+        )}
+        aria-hidden={!mobileNavOpen}
+      >
+        <div
+          className={cn(
+            'absolute inset-0 bg-slate-900/45 backdrop-blur-[2px] transition-opacity duration-200',
+            mobileNavOpen ? 'opacity-100' : 'opacity-0'
+          )}
+          onClick={() => setMobileNavOpen(false)}
+        />
+        <aside
+          className={cn(
+            'absolute inset-y-0 left-0 flex w-[min(100vw-2.5rem,20rem)] max-w-[320px] flex-col border-r border-[var(--sidebar-border)] bg-[var(--bg-sidebar)] shadow-2xl transition-transform duration-250 ease-out',
+            mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+          )}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <NavContent
+            forceExpanded
+            onClose={() => setMobileNavOpen(false)}
+            onNavigate={() => setMobileNavOpen(false)}
+          />
+        </aside>
+      </div>
     </>
   );
 }

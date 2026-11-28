@@ -152,7 +152,7 @@ export function CeoYearProfitSection() {
             <span className="h-2 w-2 rounded-full bg-[#0d9488]" /> Net profit
           </span>
         </div>
-        <div className="h-[220px] w-full sm:h-[240px]">
+        <div className="h-[200px] w-full min-w-0 sm:h-[240px]">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
               <defs>

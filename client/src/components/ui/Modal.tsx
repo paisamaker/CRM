@@ -91,7 +91,8 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'relative flex max-h-[92dvh] sm:max-h-[min(90vh,860px)] w-full flex-col rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white shadow-2xl outline-hidden overflow-hidden',
+          'relative flex max-h-[min(92dvh,100%)] sm:max-h-[min(90vh,860px)] w-full flex-col rounded-t-2xl sm:rounded-3xl border border-slate-200/90 bg-white shadow-2xl outline-hidden overflow-hidden',
+          'mb-[env(safe-area-inset-bottom,0px)] sm:mb-0',
           'animate-[popIn_200ms_cubic-bezier(0.16,1,0.3,1)]',
           sizes[size],
           className
@@ -99,7 +100,7 @@ export function Modal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Card Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-3 sm:px-7 sm:py-4">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-3.5 sm:px-7 sm:py-4">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">
               {title}
@@ -112,18 +113,20 @@ export function Modal({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 transition shrink-0"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Card Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-7 sm:py-5">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-7 sm:py-5 [-webkit-overflow-scrolling:touch]">
+          {children}
+        </div>
 
         {/* Card Footer */}
         {footer ? (
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-2.5 border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:px-7 sm:py-3.5 [&>button]:w-full [&>button]:sm:w-auto">
+          <div className="flex shrink-0 flex-col-reverse items-stretch justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:gap-2.5 sm:px-7 sm:py-3.5 [&>button]:w-full [&>button]:sm:w-auto">
             {footer}
           </div>
         ) : null}
