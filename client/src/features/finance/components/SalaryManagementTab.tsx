@@ -18,6 +18,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
+import { downloadApiBlob } from '@/lib/downloadFile';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
@@ -91,17 +92,13 @@ export function SalaryManagementTab() {
       const res = await api.get(`/finance/salaries/${id}/slip`, {
         responseType: 'blob',
       });
-      const blob = new Blob([res.data], { type: 'application/pdf' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Payslip_${empName.replace(/\s+/g, '_')}_${itemPeriod}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      toast.success('Salary slip downloaded');
-    } catch (err: any) {
+      const filename = `Payslip_${empName.replace(/\s+/g, '_')}_${itemPeriod}.pdf`;
+      const mode = await downloadApiBlob(res.data as Blob, filename, {
+        mimeType: 'application/pdf',
+        title: 'Salary slip',
+      });
+      toast.success(mode === 'shared' ? 'Choose an app to save or share the PDF' : 'Salary slip downloaded');
+    } catch (err: unknown) {
       toast.error(getErrorMessage(err) || 'Failed to generate salary slip');
     }
   };

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus, Search } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
+import { downloadApiBlob } from '@/lib/downloadFile';
 import { PageHeader, EmptyState, TableShell } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge, statusTone } from '@/components/ui/Badge';
@@ -205,12 +206,17 @@ export function InvoicesPage() {
   });
 
   async function downloadPdf(id: string, number: string) {
-    const res = await api.get(`/finance/invoices/${id}/pdf`, { responseType: 'blob' });
-    const url = URL.createObjectURL(res.data);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${number}.pdf`;
-    a.click();
+    try {
+      toast.info('Preparing invoice PDF…');
+      const res = await api.get(`/finance/invoices/${id}/pdf`, { responseType: 'blob' });
+      const mode = await downloadApiBlob(res.data as Blob, `${number || 'invoice'}.pdf`, {
+        mimeType: 'application/pdf',
+        title: `Invoice ${number}`,
+      });
+      toast.success(mode === 'shared' ? 'Choose an app to save or share the PDF' : 'Invoice PDF downloaded');
+    } catch (e) {
+      toast.error(getErrorMessage(e) || 'Could not download invoice PDF');
+    }
   }
 
   const expenseReady =
