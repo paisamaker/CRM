@@ -387,12 +387,15 @@ export function Sidebar() {
 
   useEffect(() => {
     if (!mobileNavOpen) return;
-    const prev = document.body.style.overflow;
     document.body.classList.add('modal-open');
+    const prevOverflow = document.body.style.overflow;
+    const prevTouch = document.body.style.touchAction;
     document.body.style.overflow = 'hidden';
+    document.body.style.touchAction = 'none';
     return () => {
       document.body.classList.remove('modal-open');
-      document.body.style.overflow = prev;
+      document.body.style.overflow = prevOverflow || '';
+      document.body.style.touchAction = prevTouch || '';
     };
   }, [mobileNavOpen]);
 
@@ -424,37 +427,33 @@ export function Sidebar() {
         <NavContent />
       </aside>
 
-      {/* Mobile drawer */}
-      <div
-        className={cn(
-          'fixed inset-0 z-50 md:hidden',
-          mobileNavOpen ? 'pointer-events-auto' : 'pointer-events-none'
-        )}
-        aria-hidden={!mobileNavOpen}
-      >
-        <div
-          className={cn(
-            'absolute inset-0 bg-slate-900/45 backdrop-blur-[2px] transition-opacity duration-200',
-            mobileNavOpen ? 'opacity-100' : 'opacity-0'
-          )}
-          onClick={() => setMobileNavOpen(false)}
-        />
-        <aside
-          className={cn(
-            'absolute inset-y-0 left-0 flex w-[min(100vw-2.5rem,20rem)] max-w-[320px] flex-col border-r border-[var(--sidebar-border)] bg-[var(--bg-sidebar)] shadow-2xl transition-transform duration-250 ease-out',
-            mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
-          )}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
-          <NavContent
-            forceExpanded
-            onClose={() => setMobileNavOpen(false)}
-            onNavigate={() => setMobileNavOpen(false)}
+      {/* Mobile drawer — mount only when open so it never blocks page scroll */}
+      {mobileNavOpen ? (
+        <div className="fixed inset-0 z-50 md:hidden" role="presentation">
+          <div
+            className="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]"
+            onClick={() => setMobileNavOpen(false)}
           />
-        </aside>
-      </div>
+          <aside
+            className="absolute inset-y-0 left-0 flex w-[min(100vw-2.5rem,20rem)] max-w-[320px] flex-col border-r border-[var(--sidebar-border)] bg-[var(--bg-sidebar)] shadow-2xl animate-[slideInLeft_200ms_ease-out]"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+          >
+            <NavContent
+              forceExpanded
+              onClose={() => setMobileNavOpen(false)}
+              onNavigate={() => setMobileNavOpen(false)}
+            />
+          </aside>
+          <style>{`
+            @keyframes slideInLeft {
+              from { transform: translateX(-100%); }
+              to { transform: translateX(0); }
+            }
+          `}</style>
+        </div>
+      ) : null}
     </>
   );
 }
