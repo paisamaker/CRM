@@ -15,16 +15,19 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Local plugins must register before Bridge init.
+        registerPlugin(ScreenSharePlugin.class);
+
         super.onCreate(savedInstanceState);
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-        getWindow().setStatusBarColor(Color.parseColor("#0f766e"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0f766e"));
+        getWindow().setStatusBarColor(Color.parseColor("#FFFFFF"));
+        getWindow().setNavigationBarColor(Color.parseColor("#FFFFFF"));
         WindowInsetsControllerCompat insets =
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (insets != null) {
-            insets.setAppearanceLightStatusBars(false);
-            insets.setAppearanceLightNavigationBars(false);
+            insets.setAppearanceLightStatusBars(true);
+            insets.setAppearanceLightNavigationBars(true);
         }
 
         WebView webView = this.bridge != null ? this.bridge.getWebView() : null;

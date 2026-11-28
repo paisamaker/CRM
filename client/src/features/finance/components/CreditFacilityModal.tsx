@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ChevronLeft, Landmark } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input, Label, Select, Textarea } from '@/components/ui/Input';
-import { cn } from '@/lib/utils';
-import type { CreditDirection, CreditFacilityItem, CreditKind } from './creditTypes';
+import { cn, formatCurrency } from '@/lib/utils';
+import type { CreditDirection, CreditFacilityItem, CreditKind, CreditPartyItem } from './creditTypes';
+import { BEANS_CREDIT_METHOD, CREDIT_PAYMENT_METHODS, isBeansCreditMethod } from './paymentMethods';
 
 interface Props {
   open: boolean;
@@ -38,6 +39,7 @@ const emptyForm = {
   startDate: new Date().toISOString().slice(0, 10),
   dueDate: '',
   paymentMethod: 'Bank Transfer',
+  partyId: '',
   reference: '',
   notes: '',
   recordInitialDisbursement: true,
@@ -107,6 +109,12 @@ export function CreditFacilityModal({
           : new Date().toISOString().slice(0, 10),
         dueDate: editing.dueDate ? String(editing.dueDate).slice(0, 10) : '',
         paymentMethod: editing.paymentMethod || 'Bank Transfer',
+        partyId:
+          typeof editing.party === 'object' && editing.party
+            ? editing.party._id
+            : typeof editing.party === 'string'
+              ? editing.party
+              : '',
         reference: editing.reference || '',
         notes: editing.notes || '',
         recordInitialDisbursement: true,
@@ -149,9 +157,24 @@ export function CreditFacilityModal({
     return 'Fill in the remaining details. Nothing here is counted in main finance.';
   }, [isEdit, step]);
 
+  const beansSelected = isBeansCreditMethod(form.paymentMethod);
+
+  const { data: partiesData } = useQuery({
+    queryKey: ['credit-parties', 'picker'],
+    enabled: open && beansSelected,
+    queryFn: async () =>
+      (
+        await api.get('/finance/credit/parties', {
+          params: { limit: 200, status: 'active' },
+        })
+      ).data.data as { items: CreditPartyItem[] },
+  });
+  const partyOptions = partiesData?.items || [];
+  const selectedParty = partyOptions.find((p) => p._id === form.partyId);
+
   const canContinueDetails =
     !!form.title.trim() &&
-    !!form.partyName.trim() &&
+    (beansSelected ? !!form.partyId : !!form.partyName.trim()) &&
     Number(form.principalAmount) >= 0 &&
     !!form.startDate &&
     (!form.hasInterest || Number(form.interestRate) >= 0) &&
@@ -162,12 +185,19 @@ export function CreditFacilityModal({
 
   const save = useMutation({
     mutationFn: async () => {
+      if (beansSelected && !form.partyId) {
+        throw new Error('Select the person for Beans Credit');
+      }
+      const partyName = beansSelected
+        ? selectedParty?.name || form.partyName.trim()
+        : form.partyName.trim();
       const payload = {
         title: form.title.trim(),
         kind: form.kind,
         direction: form.direction,
         hasInterest: form.hasInterest,
-        partyName: form.partyName.trim(),
+        partyName,
+        partyId: form.partyId || null,
         principalAmount: Number(form.principalAmount) || 0,
         interestRate: form.hasInterest ? Number(form.interestRate) || 0 : null,
         tenureMonths: form.tenureMonths === '' ? null : Number(form.tenureMonths),
@@ -189,6 +219,7 @@ export function CreditFacilityModal({
           await api.patch(`/finance/credit/facilities/${editing!._id}`, {
             title: payload.title,
             partyName: payload.partyName,
+            partyId: payload.partyId,
             hasInterest: payload.hasInterest,
             interestRate: payload.interestRate,
             tenureMonths: payload.tenureMonths,
@@ -578,15 +609,21 @@ export function CreditFacilityModal({
               </>
             ) : null}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Label>Payment method</Label>
                 <Select
                   className="mt-1"
                   value={form.paymentMethod}
-                  onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      paymentMethod: e.target.value,
+                      partyId: isBeansCreditMethod(e.target.value) ? f.partyId : '',
+                    }))
+                  }
                 >
-                  {['Bank Transfer', 'UPI', 'Cash', 'Cheque', 'Credit Card', 'Other'].map((m) => (
+                  {CREDIT_PAYMENT_METHODS.map((m) => (
                     <option key={m} value={m}>
                       {m}
                     </option>
@@ -602,6 +639,47 @@ export function CreditFacilityModal({
                 />
               </div>
             </div>
+
+            {beansSelected ? (
+              <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3 space-y-2">
+                <Label required>Beans Credit person</Label>
+                <Select
+                  className="mt-1"
+                  value={form.partyId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    const p = partyOptions.find((x) => x._id === id);
+                    setForm((f) => ({
+                      ...f,
+                      partyId: id,
+                      partyName: p?.name || f.partyName,
+                    }));
+                  }}
+                >
+                  <option value="">Select person…</option>
+                  {partyOptions.map((p) => (
+                    <option key={p._id} value={p._id}>
+                      {p.name}
+                      {p.outstandingBalance != null
+                        ? ` · ${formatCurrency(p.outstandingBalance)} outstanding`
+                        : ''}
+                    </option>
+                  ))}
+                </Select>
+                {selectedParty ? (
+                  <p className="text-[11px] text-teal-900">
+                    Current balance for <strong>{selectedParty.name}</strong>:{' '}
+                    {formatCurrency(selectedParty.outstandingBalance || 0)}. This facility links only
+                    to their account.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-teal-900">
+                    Choose the person whose credit account should receive this transaction. Use the
+                    People tab to create accounts first.
+                  </p>
+                )}
+              </div>
+            ) : null}
 
             <div>
               <Label>Notes</Label>

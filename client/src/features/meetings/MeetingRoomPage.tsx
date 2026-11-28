@@ -16,6 +16,7 @@ import {
   Smile,
   Send,
   Shield,
+  MoreHorizontal,
 } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
@@ -93,6 +94,7 @@ export function MeetingRoomPage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
   const [showReactions, setShowReactions] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const endedBySelfRef = useRef(false);
 
   const { data: meeting, isLoading, error } = useQuery({
@@ -213,7 +215,8 @@ export function MeetingRoomPage() {
           <ul className="mt-4 space-y-1 text-xs text-slate-600">
             <li>• Camera & microphone access will be requested</li>
             <li>• Invite others with the meeting link or code</li>
-            <li>• Use mute, camera, screen share, chat, and hand raise in-call</li>
+            <li>• Mute, camera, screen share, chat, and hand raise are available in-call</li>
+            <li>• On Android, screen share shows a system “share screen” prompt</li>
           </ul>
           <div className="mt-5 flex gap-2">
             <Button variant="outline" className="flex-1" onClick={() => navigate('/meetings')}>
@@ -246,10 +249,13 @@ export function MeetingRoomPage() {
             variant="outline"
             className="h-9 w-9 border-white/15 bg-white/10 p-0 text-white hover:bg-white/20 sm:h-8 sm:w-auto sm:gap-1.5 sm:px-2.5"
             onClick={async () => {
-              await navigator.clipboard.writeText(
-                `${window.location.origin}/meetings/room/${meeting.code}`
-              );
-              toast.success('Invite link copied');
+              const link = `${window.location.origin}/meetings/room/${meeting.code}`;
+              try {
+                await navigator.clipboard.writeText(link);
+                toast.success('Invite link copied');
+              } catch {
+                toast.message(link);
+              }
             }}
             title="Copy invite link"
           >
@@ -340,12 +346,14 @@ export function MeetingRoomPage() {
       ) : null}
 
       <footer className="meet-controls">
+        {/* Primary controls — always fully visible on mobile (no horizontal clip) */}
         <div className="meet-controls-inner">
           <button
             type="button"
             className={cn('meet-ctrl', rtc.muted && 'meet-ctrl-off')}
             onClick={rtc.toggleMute}
             title={rtc.muted ? 'Unmute' : 'Mute'}
+            aria-label={rtc.muted ? 'Unmute' : 'Mute'}
           >
             {rtc.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
           </button>
@@ -354,39 +362,46 @@ export function MeetingRoomPage() {
             className={cn('meet-ctrl', rtc.videoOff && 'meet-ctrl-off')}
             onClick={rtc.toggleVideo}
             title={rtc.videoOff ? 'Start camera' : 'Stop camera'}
+            aria-label={rtc.videoOff ? 'Start camera' : 'Stop camera'}
           >
             {rtc.videoOff ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
           </button>
+
+          {/* Desktop: full toolbar */}
           <button
             type="button"
-            className={cn('meet-ctrl', rtc.screenSharing && 'meet-ctrl-on')}
+            className={cn('meet-ctrl', 'meet-desktop-only', rtc.screenSharing && 'meet-ctrl-on')}
             onClick={rtc.toggleScreenShare}
             title="Present / screen share"
+            aria-label="Screen share"
           >
             <MonitorUp className="h-5 w-5" />
           </button>
           <button
             type="button"
-            className={cn('meet-ctrl', rtc.handRaised && 'meet-ctrl-on')}
+            className={cn('meet-ctrl', 'meet-desktop-only', rtc.handRaised && 'meet-ctrl-on')}
             onClick={rtc.toggleHand}
             title="Raise hand"
+            aria-label="Raise hand"
           >
             <Hand className="h-5 w-5" />
           </button>
           <button
             type="button"
-            className={cn('meet-ctrl', chatOpen && 'meet-ctrl-on')}
+            className={cn('meet-ctrl', 'meet-desktop-only', chatOpen && 'meet-ctrl-on')}
             onClick={() => setChatOpen((v) => !v)}
             title="Chat"
+            aria-label="Chat"
           >
             <MessageSquare className="h-5 w-5" />
           </button>
-          <div className="relative">
+          <div className="relative meet-desktop-only">
             <button
               type="button"
               className="meet-ctrl"
               onClick={() => setShowReactions((v) => !v)}
               title="Reactions"
+              aria-label="Reactions"
             >
               <Smile className="h-5 w-5" />
             </button>
@@ -408,14 +423,119 @@ export function MeetingRoomPage() {
               </div>
             ) : null}
           </div>
-          <button type="button" className="meet-ctrl" title="People" onClick={() => setChatOpen(true)}>
+          <button
+            type="button"
+            className="meet-ctrl meet-desktop-only"
+            title="People"
+            aria-label="People"
+            onClick={() => setChatOpen(true)}
+          >
             <Users className="h-5 w-5" />
             <span className="meet-ctrl-badge">{tiles.length}</span>
           </button>
-          <button type="button" className="meet-ctrl meet-ctrl-leave" onClick={leave} title="Leave call">
+
+          {/* Mobile: overflow tray instead of clipped icons */}
+          <button
+            type="button"
+            className={cn('meet-ctrl', 'meet-mobile-only', moreOpen && 'meet-ctrl-on')}
+            onClick={() => {
+              setMoreOpen((v) => !v);
+              setShowReactions(false);
+            }}
+            title="More"
+            aria-label="More controls"
+            aria-expanded={moreOpen}
+          >
+            <MoreHorizontal className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            className="meet-ctrl meet-ctrl-leave"
+            onClick={leave}
+            title="Leave call"
+            aria-label="Leave call"
+          >
             <PhoneOff className="h-5 w-5" />
           </button>
         </div>
+
+        {moreOpen ? (
+          <div className="meet-more-sheet meet-mobile-only" role="menu">
+            <button
+              type="button"
+              className={cn('meet-more-item', rtc.screenSharing && 'meet-more-item-on')}
+              onClick={() => {
+                void rtc.toggleScreenShare();
+                setMoreOpen(false);
+              }}
+            >
+              <MonitorUp className="h-5 w-5" />
+              Share
+            </button>
+            <button
+              type="button"
+              className={cn('meet-more-item', rtc.handRaised && 'meet-more-item-on')}
+              onClick={() => {
+                rtc.toggleHand();
+                setMoreOpen(false);
+              }}
+            >
+              <Hand className="h-5 w-5" />
+              Hand
+            </button>
+            <button
+              type="button"
+              className={cn('meet-more-item', chatOpen && 'meet-more-item-on')}
+              onClick={() => {
+                setChatOpen((v) => !v);
+                setMoreOpen(false);
+              }}
+            >
+              <MessageSquare className="h-5 w-5" />
+              Chat
+            </button>
+            <button
+              type="button"
+              className="meet-more-item"
+              onClick={() => {
+                setShowReactions((v) => !v);
+              }}
+            >
+              <Smile className="h-5 w-5" />
+              React
+            </button>
+            <button
+              type="button"
+              className="meet-more-item"
+              onClick={() => {
+                setChatOpen(true);
+                setMoreOpen(false);
+              }}
+            >
+              <Users className="h-5 w-5" />
+              People ({tiles.length})
+            </button>
+            {showReactions ? (
+              <div className="col-span-full flex flex-wrap justify-center gap-2 py-1">
+                {['👍', '👏', '❤️', '😂', '🎉', '😮'].map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className="rounded-full bg-white/10 px-2.5 py-1 text-xl"
+                    onClick={() => {
+                      rtc.sendReaction(emoji);
+                      setShowReactions(false);
+                      setMoreOpen(false);
+                    }}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </footer>
     </div>
   );

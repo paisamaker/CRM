@@ -16,7 +16,7 @@ export function CreditPage() {
                 Credit &amp; Loans
               </h1>
               <p className="mt-1 max-w-xl text-sm text-[var(--fg-secondary)]">
-                Separate Credit (lent / borrow, with or without interest) and Loan (full terms) —
+                Person-wise credit accounts, Beans Credit payments, facilities &amp; loans —
                 never counted in operating income, expenses, or P&amp;L.
               </p>
             </div>

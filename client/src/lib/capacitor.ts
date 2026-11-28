@@ -44,8 +44,8 @@ export async function initCapacitorApp(): Promise<void> {
       import('@capacitor/splash-screen'),
     ]);
 
-    await StatusBar.setBackgroundColor({ color: '#0f766e' }).catch(() => undefined);
-    await StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
+    await StatusBar.setBackgroundColor({ color: '#FFFFFF' }).catch(() => undefined);
+    await StatusBar.setStyle({ style: Style.Light }).catch(() => undefined);
     await SplashScreen.hide().catch(() => undefined);
 
     // Hardware back: navigate history first, exit only on root

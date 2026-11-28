@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectSocket, getSocket } from '@/lib/socket';
+import {
+  ensureMeetingAvPermissions,
+  setMeetingKeepAwake,
+  shouldUseNativeScreenShare,
+  startNativeScreenShare,
+  startWebDisplayMedia,
+  type NativeScreenShareSession,
+} from '@/lib/screenShare';
 import type { MeetingChatMessage, PeerState } from '../types';
 
 const ICE_SERVERS: RTCIceServer[] = [
@@ -42,6 +50,7 @@ export function useMeetingRtc({
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
   const cameraTrackRef = useRef<MediaStreamTrack | null>(null);
+  const nativeShareRef = useRef<NativeScreenShareSession | null>(null);
   const peersRef = useRef<Record<string, PeerState>>({});
   const cleanedUpRef = useRef(false);
   const onMeetingEndedRef = useRef(onMeetingEnded);
@@ -107,6 +116,12 @@ export function useMeetingRtc({
     cameraTrackRef.current = null;
     stopTrack(screenTrackRef.current);
     screenTrackRef.current = null;
+    const nativeShare = nativeShareRef.current;
+    nativeShareRef.current = null;
+    if (nativeShare) {
+      void nativeShare.stop();
+    }
+    void setMeetingKeepAwake(false);
 
     Object.values(peersRef.current).forEach((p) => stopStreamTracks(p.stream || null));
     peersRef.current = {};
@@ -228,6 +243,9 @@ export function useMeetingRtc({
 
     async function boot() {
       try {
+        await ensureMeetingAvPermissions();
+        if (cancelled || cleanedUpRef.current) return;
+
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
           video: videoOnJoin
@@ -247,6 +265,7 @@ export function useMeetingRtc({
         setLocalStream(stream);
         setMuted(!!muteOnJoin);
         setVideoOff(!stream.getVideoTracks().length || !videoOnJoin);
+        void setMeetingKeepAwake(true);
 
         const s = connectSocket();
 
@@ -405,12 +424,29 @@ export function useMeetingRtc({
     }
 
     try {
+      // Drop an active screen share first (without restoring the old camera track —
+      // we acquire a fresh camera below).
+      if (screenSharing || nativeShareRef.current || screenTrackRef.current) {
+        const nativeShare = nativeShareRef.current;
+        nativeShareRef.current = null;
+        if (nativeShare) await nativeShare.stop();
+        stopTrack(screenTrackRef.current);
+        screenTrackRef.current = null;
+        stream.getVideoTracks().forEach((t) => {
+          stream.removeTrack(t);
+          stopTrack(t);
+        });
+        setScreenSharing(false);
+      }
+
       const cam = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
       });
       const track = cam.getVideoTracks()[0];
       cameraTrackRef.current = track;
-      stream.addTrack(track);
+      if (!stream.getVideoTracks().includes(track)) {
+        stream.addTrack(track);
+      }
       pcs.current.forEach((pc) => {
         const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || !s.track);
         if (sender) sender.replaceTrack(track);
@@ -425,51 +461,123 @@ export function useMeetingRtc({
     }
   };
 
+  const stopScreenShareTracks = async () => {
+    const stream = localStreamRef.current;
+    const nativeShare = nativeShareRef.current;
+    nativeShareRef.current = null;
+    if (nativeShare) {
+      await nativeShare.stop();
+    }
+    stopTrack(screenTrackRef.current);
+    screenTrackRef.current = null;
+
+    if (!stream) {
+      setScreenSharing(false);
+      return;
+    }
+
+    // Remove any non-camera video tracks left on the local stream.
+    stream.getVideoTracks().forEach((t) => {
+      if (t !== cameraTrackRef.current) {
+        stream.removeTrack(t);
+        stopTrack(t);
+      }
+    });
+
+    const cam = cameraTrackRef.current;
+    if (cam && !stream.getVideoTracks().includes(cam)) {
+      stream.addTrack(cam);
+    }
+    pcs.current.forEach((pc) => {
+      const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || !s.track);
+      sender?.replaceTrack(cam || null);
+    });
+    setScreenSharing(false);
+    setVideoOff(!cam);
+    broadcastState({ screenSharing: false, videoOff: !cam });
+    setLocalStream(new MediaStream(stream.getTracks()));
+  };
+
+  const applyScreenTrack = (track: MediaStreamTrack) => {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+
+    screenTrackRef.current = track;
+    track.onended = () => {
+      void stopScreenShareTracks();
+    };
+
+    stream.getVideoTracks().forEach((t) => {
+      if (t !== track) {
+        stream.removeTrack(t);
+        // keep cameraTrackRef so we can restore after share ends
+      }
+    });
+    stream.addTrack(track);
+
+    pcs.current.forEach((pc) => {
+      const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || !s.track);
+      if (sender) sender.replaceTrack(track);
+      else pc.addTrack(track, stream);
+    });
+
+    setScreenSharing(true);
+    setVideoOff(false);
+    broadcastState({ screenSharing: true, videoOff: false });
+    setLocalStream(new MediaStream(stream.getTracks()));
+  };
+
   const toggleScreenShare = async () => {
     const stream = localStreamRef.current;
     if (!stream) return;
 
     if (screenSharing) {
-      screenTrackRef.current?.stop();
-      screenTrackRef.current = null;
-      const cam = cameraTrackRef.current;
-      pcs.current.forEach((pc) => {
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || !s.track);
-        sender?.replaceTrack(cam);
-      });
-      if (cam && !stream.getVideoTracks().includes(cam)) stream.addTrack(cam);
-      setScreenSharing(false);
-      setVideoOff(!cam);
-      broadcastState({ screenSharing: false, videoOff: !cam });
-      setLocalStream(new MediaStream(stream.getTracks()));
+      await stopScreenShareTracks();
       return;
     }
 
     try {
-      const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-      const track = display.getVideoTracks()[0];
-      screenTrackRef.current = track;
-      track.onended = () => {
-        void toggleScreenShare();
-      };
-      stream.getVideoTracks().forEach((t) => {
-        if (t !== track) {
-          stream.removeTrack(t);
-          // keep cameraTrackRef for restore
+      if (shouldUseNativeScreenShare()) {
+        const session = await startNativeScreenShare(() => {
+          void stopScreenShareTracks();
+        });
+        nativeShareRef.current = session;
+        const track = session.stream.getVideoTracks()[0];
+        if (!track) {
+          await session.stop();
+          nativeShareRef.current = null;
+          setError('Screen share failed to start');
+          return;
         }
-      });
-      stream.addTrack(track);
-      pcs.current.forEach((pc) => {
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || !s.track);
-        if (sender) sender.replaceTrack(track);
-        else pc.addTrack(track, stream);
-      });
-      setScreenSharing(true);
-      setVideoOff(false);
-      broadcastState({ screenSharing: true, videoOff: false });
-      setLocalStream(new MediaStream(stream.getTracks()));
-    } catch {
-      /* user cancelled */
+        applyScreenTrack(track);
+        return;
+      }
+
+      const display = await startWebDisplayMedia();
+      const track = display.getVideoTracks()[0];
+      if (!track) {
+        display.getTracks().forEach((t) => t.stop());
+        setError('No screen track available');
+        return;
+      }
+      applyScreenTrack(track);
+    } catch (e: any) {
+      const name = e?.name || '';
+      const message = String(e?.message || e || '');
+      if (
+        name === 'NotAllowedError' ||
+        name === 'AbortError' ||
+        /denied|cancel/i.test(message)
+      ) {
+        // User cancelled the system picker — stay quiet.
+        return;
+      }
+      setError(
+        message ||
+          (shouldUseNativeScreenShare()
+            ? 'Screen sharing failed. Allow screen capture when prompted.'
+            : 'Screen sharing is blocked in this browser')
+      );
     }
   };
 

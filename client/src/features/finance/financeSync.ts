@@ -25,6 +25,8 @@ export async function syncFinanceQueries(qc: QueryClient): Promise<void> {
     qc.invalidateQueries({ queryKey: ['credit-facilities'], refetchType: 'active' }),
     qc.invalidateQueries({ queryKey: ['credit-summary'], refetchType: 'active' }),
     qc.invalidateQueries({ queryKey: ['credit-facility'], refetchType: 'active' }),
+    qc.invalidateQueries({ queryKey: ['credit-parties'], refetchType: 'active' }),
+    qc.invalidateQueries({ queryKey: ['credit-party'], refetchType: 'active' }),
     qc.invalidateQueries({ queryKey: ['sidebar-badges'], refetchType: 'active' }),
   ]);
 }

@@ -49,7 +49,7 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
   const isDark = theme === 'dark';
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-header)] px-3 md:h-16 md:px-6">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-header)] px-3 pt-[env(safe-area-inset-top,0px)] sm:gap-3 md:h-16 md:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           variant="ghost"

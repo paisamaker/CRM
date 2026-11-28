@@ -32,7 +32,7 @@ const apiOrigin = assertHttpsOrigin('PRODUCTION_API_ORIGIN', PRODUCTION_API_ORIG
 
 const config: CapacitorConfig = {
   appId: 'com.starmediainfluencer.crm',
-  appName: 'Starmediainfluencer',
+  appName: 'starmedia',
   // Required by Capacitor tooling; WebView still loads server.url (remote).
   webDir: 'dist',
   server: {
@@ -47,14 +47,14 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 1200,
       launchAutoHide: true,
-      backgroundColor: '#0f766e',
+      backgroundColor: '#FFFFFF',
       showSpinner: false,
       androidSplashResourceName: 'splash',
-      androidScaleType: 'CENTER_CROP',
+      androidScaleType: 'CENTER_INSIDE',
     },
     StatusBar: {
       style: 'DARK',
-      backgroundColor: '#0f766e',
+      backgroundColor: '#FFFFFF',
     },
     Keyboard: {
       resize: 'body',

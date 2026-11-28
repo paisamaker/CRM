@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Trash2, Lock, Pencil } from 'lucide-react';
+import { Plus, Trash2, Lock, Pencil, Download, FileSpreadsheet, Landmark } from 'lucide-react';
 import { api, getErrorMessage } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -10,6 +11,10 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuthStore } from '@/stores/auth';
 import type { CreditEntryItem, CreditFacilityItem } from './creditTypes';
 import { ENTRY_TYPE_LABELS } from './creditTypes';
+import {
+  downloadFacilityTransactionCsv,
+  downloadFacilityTransactionSlip,
+} from './creditFacilitySlip';
 
 interface Props {
   open: boolean;
@@ -29,6 +34,7 @@ export function CreditFacilityDetailModal({
   const qc = useQueryClient();
   const role = useAuthStore((s) => s.user?.role);
   const canManage = role === 'ceo' || role === 'manager';
+  const [downloading, setDownloading] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['credit-facility', facilityId],
@@ -78,6 +84,33 @@ export function CreditFacilityDetailModal({
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
+
+  const handleDownloadSlip = async () => {
+    if (!facilityId) return;
+    setDownloading(true);
+    try {
+      toast.info('Preparing facility slip…');
+      await downloadFacilityTransactionSlip(facilityId);
+      toast.success('Slip ready — use Print → Save as PDF if needed');
+    } catch (e) {
+      toast.error(getErrorMessage(e) || 'Could not download slip');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleDownloadCsv = async () => {
+    if (!facilityId) return;
+    setDownloading(true);
+    try {
+      await downloadFacilityTransactionCsv(facilityId);
+      toast.success('CSV downloaded');
+    } catch (e) {
+      toast.error(getErrorMessage(e) || 'Could not download CSV');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <Modal
@@ -140,13 +173,47 @@ export function CreditFacilityDetailModal({
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1 text-xs"
+                disabled={downloading}
+                onClick={() => void handleDownloadSlip()}
+                title="Download printable statement slip"
+              >
+                <Download className="h-3.5 w-3.5" /> Slip
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1 text-xs"
+                disabled={downloading}
+                onClick={() => void handleDownloadCsv()}
+                title="Download all transactions as CSV"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" /> CSV
+              </Button>
               <Button size="sm" variant="outline" className="gap-1 text-xs" onClick={() => onEdit(facility)}>
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </Button>
               {facility.status !== 'closed' ? (
-                <Button size="sm" className="gap-1 text-xs" onClick={() => onAddEntry(facility, 'repayment')}>
-                  <Plus className="h-3.5 w-3.5" /> Add entry
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1 text-xs"
+                    onClick={() => onAddEntry(facility, 'disbursement')}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add credit
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="gap-1 text-xs"
+                    onClick={() => onAddEntry(facility, 'repayment')}
+                  >
+                    <Landmark className="h-3.5 w-3.5" /> Repayment
+                  </Button>
+                </>
               ) : null}
             </div>
           </div>

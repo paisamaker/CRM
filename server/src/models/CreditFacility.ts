@@ -19,6 +19,8 @@ export interface ICreditFacility extends Document {
   /** Whether this facility carries interest */
   hasInterest: boolean;
   partyName: string;
+  /** Optional FK to CreditParty — person-wise account (additive; existing rows stay valid without it). */
+  party?: Types.ObjectId;
   principalAmount: number;
   outstandingBalance: number;
   /** Annual interest rate %, when hasInterest */
@@ -57,6 +59,7 @@ const creditFacilitySchema = new Schema<ICreditFacility>(
     direction: { type: String, enum: CREDIT_DIRECTIONS, required: true, index: true },
     hasInterest: { type: Boolean, default: false },
     partyName: { type: String, required: true, trim: true },
+    party: { type: Schema.Types.ObjectId, ref: 'CreditParty', index: true },
     principalAmount: { type: Number, required: true, min: 0 },
     outstandingBalance: { type: Number, required: true, min: 0, default: 0 },
     interestRate: { type: Number, min: 0 },
@@ -86,6 +89,7 @@ const creditFacilitySchema = new Schema<ICreditFacility>(
 
 creditFacilitySchema.index({ status: 1, kind: 1, direction: 1, createdAt: -1 });
 creditFacilitySchema.index({ partyName: 1 });
+creditFacilitySchema.index({ party: 1, status: 1, direction: 1 });
 
 export const CreditFacility = mongoose.model<ICreditFacility>(
   'CreditFacility',
