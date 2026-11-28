@@ -219,23 +219,8 @@ export async function downloadFacilityTransactionSlip(facilityId: string) {
   const { facility, entries } = await fetchFacilityStatement(facilityId);
   const baseName = statementBaseName(facility);
   const html = buildSlipHtml(facility, entries, baseName);
-
-  const win = window.open('', '_blank');
-  if (!win) {
-    downloadBlob(`${baseName}.html`, new Blob([html], { type: 'text/html;charset=utf-8' }));
-    return { facility, entries };
-  }
-
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.document.title = baseName;
-  try {
-    win.history.replaceState({}, baseName, `${baseName}.pdf`);
-  } catch {
-    /* ignore */
-  }
-
+  const { openPrintableSlip } = await import('@/lib/openPrintableSlip');
+  await openPrintableSlip(html, baseName);
   return { facility, entries };
 }
 

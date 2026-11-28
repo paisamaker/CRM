@@ -83,8 +83,21 @@ export async function initCapacitorApp(): Promise<void> {
       });
     });
 
-    // Hardware back: navigate history first, exit only on root
+    // Hardware back: leave orphan slips, then history, then exit
     App.addListener('backButton', ({ canGoBack }) => {
+      const path = window.location.pathname || '';
+      const href = window.location.href || '';
+      const stuckSlip =
+        href.startsWith('about:') ||
+        /Facility_Statement|Credit_Statement/i.test(href) ||
+        /\.pdf($|\?)/i.test(path) ||
+        (!document.getElementById('root') &&
+          /transaction slip|facility statement|credit ledger/i.test(document.body?.innerText || ''));
+
+      if (stuckSlip) {
+        window.location.replace(`${window.location.origin}/finance/credit`);
+        return;
+      }
       if (canGoBack || window.history.length > 1) {
         window.history.back();
         return;

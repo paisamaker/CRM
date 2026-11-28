@@ -98,7 +98,7 @@ export function CreditPartyDetailModal({ open, onClose, partyId }: Props) {
     try {
       toast.info('Preparing transaction slip…');
       await downloadPartyTransactionSlip(partyId);
-      toast.success('Slip ready — use Print → Save as PDF if needed');
+      toast.success('Slip ready — save or share the file from the sheet');
     } catch (e) {
       toast.error(getErrorMessage(e) || 'Could not download slip');
     } finally {

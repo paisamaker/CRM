@@ -4,15 +4,18 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 /**
  * Capacitor BridgeActivity loading https://www.smcs.digital (Remote URL mode).
- * Hardware back is handled by @capacitor/app in the web layer once the CRM loads.
+ * Hardware back recovers from orphaned credit-slip pages that replaced the SPA.
  */
 public class MainActivity extends BridgeActivity {
+    private static final String CRM_CREDIT = "https://www.smcs.digital/finance/credit";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Local plugins must register before Bridge init.
@@ -33,6 +36,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         configureWebView();
+        registerStuckPageBackHandler();
     }
 
     @Override
@@ -42,9 +46,12 @@ public class MainActivity extends BridgeActivity {
         if (webView != null) {
             webView.onResume();
             webView.resumeTimers();
-            // Kick a layout pass — Android WebView sometimes stays blank after background
             webView.requestLayout();
             webView.invalidate();
+            // If a credit slip replaced the SPA while backgrounded, bounce home
+            if (isStuckSlipUrl(webView.getUrl())) {
+                webView.loadUrl(CRM_CREDIT);
+            }
         }
     }
 
@@ -52,10 +59,44 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         WebView webView = getBridgeWebView();
         if (webView != null) {
-            // Do NOT call pauseTimers() — it is a common cause of blank white screens on resume
+            // Do NOT call pauseTimers() — common cause of blank white screens on resume
             webView.onPause();
         }
         super.onPause();
+    }
+
+    private void registerStuckPageBackHandler() {
+        getOnBackPressedDispatcher().addCallback(
+            this,
+            new OnBackPressedCallback(true) {
+                @Override
+                public void handleOnBackPressed() {
+                    WebView webView = getBridgeWebView();
+                    if (webView != null && isStuckSlipUrl(webView.getUrl())) {
+                        webView.loadUrl(CRM_CREDIT);
+                        return;
+                    }
+                    // Let Capacitor / WebView history handle normal back
+                    setEnabled(false);
+                    try {
+                        getOnBackPressedDispatcher().onBackPressed();
+                    } finally {
+                        setEnabled(true);
+                    }
+                }
+            }
+        );
+    }
+
+    /** Detect orphaned print-slip pages that wiped the React app. */
+    private boolean isStuckSlipUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        String u = url.toLowerCase();
+        if (u.startsWith("about:blank") || u.startsWith("about:srcdoc")) return true;
+        if (u.contains("facility_statement") || u.contains("credit_statement")) return true;
+        // history.replaceState sometimes leaves a fake .pdf path on the CRM host
+        if ((u.endsWith(".pdf") || u.contains(".pdf?")) && u.contains("smcs.digital")) return true;
+        return false;
     }
 
     private WebView getBridgeWebView() {
@@ -67,6 +108,10 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
 
         webView.setBackgroundColor(Color.parseColor("#F4F5F7"));
+        // Prefer opening popups in the same WebView never — JS now avoids window.open on native
+        webView.getSettings().setSupportMultipleWindows(false);
+        webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
+
         WebSettings settings = webView.getSettings();
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
@@ -80,7 +125,6 @@ public class MainActivity extends BridgeActivity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        // Keep pages in memory longer across brief backgrounding
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
     }
 }

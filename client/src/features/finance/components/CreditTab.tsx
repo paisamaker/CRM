@@ -208,7 +208,7 @@ export function CreditTab() {
     try {
       toast.info(`Preparing slip for ${p.name}…`);
       await downloadPartyTransactionSlip(p._id);
-      toast.success('Slip ready — use Print → Save as PDF if needed');
+      toast.success('Slip ready — save or share the file from the sheet');
     } catch (e) {
       toast.error(getErrorMessage(e) || 'Could not download slip');
     } finally {
@@ -221,7 +221,7 @@ export function CreditTab() {
     try {
       toast.info(`Preparing slip for ${f.title}…`);
       await downloadFacilityTransactionSlip(f._id);
-      toast.success('Slip ready — use Print → Save as PDF if needed');
+      toast.success('Slip ready — save or share the file from the sheet');
     } catch (e) {
       toast.error(getErrorMessage(e) || 'Could not download slip');
     } finally {

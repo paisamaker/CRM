@@ -216,24 +216,8 @@ export async function downloadPartyTransactionSlip(partyId: string) {
   const { party, entries } = await fetchPartyStatement(partyId);
   const baseName = statementBaseName(party.name);
   const html = buildSlipHtml(party, entries, baseName);
-
-  // document.write + title is more reliable than blob: URLs for Print → Save as PDF filename
-  const win = window.open('', '_blank');
-  if (!win) {
-    downloadBlob(`${baseName}.html`, new Blob([html], { type: 'text/html;charset=utf-8' }));
-    return { party, entries };
-  }
-
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.document.title = baseName;
-  try {
-    win.history.replaceState({}, baseName, `${baseName}.pdf`);
-  } catch {
-    /* ignore — some browsers block history on about:blank */
-  }
-
+  const { openPrintableSlip } = await import('@/lib/openPrintableSlip');
+  await openPrintableSlip(html, baseName);
   return { party, entries };
 }
 
