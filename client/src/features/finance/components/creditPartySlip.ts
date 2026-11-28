@@ -213,17 +213,50 @@ function statementBaseName(partyName: string) {
 
 /** Downloads a real PDF person statement (Share/Save on Android). */
 export async function downloadPartyTransactionSlip(partyId: string) {
-  const { party } = await fetchPartyStatement(partyId);
+  const { party, entries } = await fetchPartyStatement(partyId);
   const baseName = statementBaseName(party.name);
-  const res = await api.get(`/finance/credit/parties/${partyId}/pdf`, {
-    responseType: 'blob',
-  });
   const { downloadApiBlob } = await import('@/lib/downloadFile');
-  await downloadApiBlob(res.data as Blob, `${baseName}.pdf`, {
+  const { buildCreditSlipPdfBlob } = await import('./creditSlipPdf');
+  const { formatCurrency } = await import('@/lib/utils');
+
+  let blob: Blob | null = null;
+  try {
+    const res = await api.get(`/finance/credit/parties/${partyId}/pdf`, {
+      responseType: 'blob',
+    });
+    // Axios returns JSON error bodies as blob too — detect non-PDF
+    if (res.data instanceof Blob && res.data.type.includes('pdf')) {
+      blob = res.data;
+    } else if (res.data instanceof Blob && res.data.size > 4) {
+      const head = await res.data.slice(0, 4).text();
+      if (head.startsWith('%PDF')) blob = res.data;
+    }
+  } catch {
+    /* server /pdf may not be deployed yet — fall back to client PDF */
+  }
+
+  if (!blob) {
+    blob = buildCreditSlipPdfBlob({
+      filename: `${baseName}.pdf`,
+      heading: 'Person credit statement',
+      subheading: `Generated ${new Date().toLocaleString()}`,
+      partyName: party.name,
+      status: party.accountStatus || party.status,
+      cards: [
+        { label: 'Person', value: party.name },
+        { label: 'Outstanding', value: formatCurrency(party.outstandingBalance || 0) },
+        { label: 'Total credit', value: formatCurrency(party.totalCreditAdded || 0) },
+        { label: 'Total repaid', value: formatCurrency(party.totalRepaid || 0) },
+      ],
+      entries,
+    });
+  }
+
+  await downloadApiBlob(blob, `${baseName}.pdf`, {
     mimeType: 'application/pdf',
     title: baseName,
   });
-  return { party };
+  return { party, entries };
 }
 
 /** CSV export with all transaction fields. */
