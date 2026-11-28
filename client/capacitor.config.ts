@@ -45,9 +45,10 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1200,
-      launchAutoHide: true,
-      backgroundColor: '#FFFFFF',
+      // Keep splash until JS hides it after first paint (avoids blank white flash)
+      launchShowDuration: 0,
+      launchAutoHide: false,
+      backgroundColor: '#F4F5F7',
       showSpinner: false,
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_INSIDE',

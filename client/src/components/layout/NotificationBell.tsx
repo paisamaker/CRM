@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -48,9 +49,13 @@ function noteTone(type?: string) {
   return 'bg-slate-100 text-slate-600';
 }
 
+type PanelPos = { top: number; left?: number; right?: number; width: number };
+
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
+  const [panelPos, setPanelPos] = useState<PanelPos | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const qc = useQueryClient();
 
@@ -75,6 +80,43 @@ export function NotificationBell() {
 
   const close = () => setOpen(false);
   const toggle = () => setOpen((v) => !v);
+
+  const updatePanelPosition = () => {
+    const btn = rootRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const isMobile = window.matchMedia('(max-width: 639px)').matches;
+    if (isMobile) {
+      setPanelPos({
+        top: Math.max(rect.bottom + 8, 56),
+        left: 12,
+        right: 12,
+        width: window.innerWidth - 24,
+      });
+      return;
+    }
+    const width = 360;
+    const right = Math.max(8, window.innerWidth - rect.right);
+    setPanelPos({
+      top: rect.bottom + 8,
+      right,
+      width,
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPanelPos(null);
+      return;
+    }
+    updatePanelPosition();
+    window.addEventListener('resize', updatePanelPosition);
+    window.addEventListener('scroll', updatePanelPosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePanelPosition);
+      window.removeEventListener('scroll', updatePanelPosition, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     const socket = connectSocket();
@@ -106,10 +148,15 @@ export function NotificationBell() {
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onPointer = (e: MouseEvent | TouchEvent) => {
-      const el = rootRef.current;
-      if (!el) return;
-      if (!el.contains(e.target as Node)) close();
+      const panel = panelRef.current;
+      const root = rootRef.current;
+      const target = e.target as Node;
+      if (panel?.contains(target) || root?.contains(target)) return;
+      close();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
@@ -120,6 +167,7 @@ export function NotificationBell() {
     }, 0);
     document.addEventListener('keydown', onKey);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.clearTimeout(t);
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('touchstart', onPointer);
@@ -129,6 +177,153 @@ export function NotificationBell() {
 
   const items = (data?.items || []).slice(0, 8);
   const unread = data?.unread || 0;
+
+  const panel =
+    open && panelPos
+      ? createPortal(
+          <>
+            {/* Full-screen scrim — always above page content (portaled to body) */}
+            <div
+              className="fixed inset-0 z-[200] bg-black/35 sm:bg-black/20"
+              onClick={close}
+              aria-hidden
+            />
+
+            <div
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Recent notifications"
+              style={{
+                top: panelPos.top,
+                left: panelPos.left,
+                right: panelPos.right,
+                width: panelPos.left != null ? undefined : panelPos.width,
+                maxWidth: panelPos.left != null ? undefined : panelPos.width,
+              }}
+              className={cn(
+                'fixed z-[210] flex max-h-[min(72dvh,480px)] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-lg)]',
+                'sm:max-h-[min(70vh,440px)]'
+              )}
+            >
+              {/* Header */}
+              <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3.5 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate text-sm font-semibold text-[var(--fg)]">Notifications</h2>
+                    {unread > 0 ? (
+                      <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-[var(--brand)] px-1.5 text-[10px] font-semibold text-white">
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-[var(--fg-muted)]">
+                    {unread > 0 ? `${unread} unread` : 'Recent updates'}
+                  </p>
+                </div>
+
+                {unread > 0 ? (
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-md px-2 py-1.5 text-[11px] font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]"
+                    onClick={() => markRead.mutate({ all: true })}
+                    disabled={markRead.isPending}
+                  >
+                    Mark all read
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={close}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--fg-muted)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)]"
+                  aria-label="Close notifications"
+                  title="Close"
+                >
+                  <X className="h-4 w-4" strokeWidth={2.5} />
+                </button>
+              </div>
+
+              {/* List */}
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {isLoading ? (
+                  <div className="px-4 py-10 text-center text-xs text-[var(--fg-muted)]">Loading…</div>
+                ) : items.length === 0 ? (
+                  <div className="px-4 py-10 text-center">
+                    <Bell className="mx-auto h-5 w-5 text-slate-300" />
+                    <p className="mt-2 text-sm font-medium text-[var(--fg)]">No notifications</p>
+                    <p className="mt-0.5 text-xs text-[var(--fg-muted)]">You’re all caught up.</p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-[var(--divider)]">
+                    {items.map((n) => {
+                      const Icon = noteIcon(n.type);
+                      const unreadItem = !n.readAt;
+                      return (
+                        <li key={n._id}>
+                          <button
+                            type="button"
+                            className={cn(
+                              'flex w-full items-start gap-3 px-3.5 py-3 text-left transition hover:bg-[var(--bg-subtle)]',
+                              unreadItem && 'bg-[var(--brand-soft)]/50'
+                            )}
+                            onClick={async () => {
+                              if (unreadItem) await markRead.mutateAsync({ ids: [n._id] });
+                              close();
+                              if (n.link) navigate(n.link);
+                              else navigate('/alerts?tab=notifications');
+                            }}
+                          >
+                            <span
+                              className={cn(
+                                'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+                                noteTone(n.type)
+                              )}
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                            </span>
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              <div className="flex items-center gap-1.5">
+                                <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--fg)]">
+                                  {n.title}
+                                </span>
+                                {unreadItem ? (
+                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand)]" />
+                                ) : null}
+                              </div>
+                              <p className="mt-0.5 line-clamp-2 break-words text-[12px] leading-snug text-[var(--fg-secondary)]">
+                                {n.message}
+                              </p>
+                              <p className="mt-1 text-[10px] text-[var(--fg-muted)]">
+                                {formatDateTime(n.createdAt)}
+                              </p>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-subtle)] p-2.5">
+                <button
+                  type="button"
+                  className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[var(--brand)] text-[12px] font-semibold text-white transition hover:bg-[var(--brand-deep)]"
+                  onClick={() => {
+                    close();
+                    navigate('/alerts?tab=notifications');
+                  }}
+                >
+                  View all notifications
+                </button>
+              </div>
+            </div>
+          </>,
+          document.body
+        )
+      : null;
 
   return (
     <div className="relative" ref={rootRef}>
@@ -148,144 +343,7 @@ export function NotificationBell() {
           </span>
         ) : null}
       </Button>
-
-      {open ? (
-        <>
-          {/* Dim backdrop on small screens */}
-          <div
-            className="fixed inset-0 z-[55] bg-black/25 sm:hidden"
-            onClick={close}
-            aria-hidden
-          />
-
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Recent notifications"
-            className={cn(
-              'z-[60] flex flex-col overflow-hidden border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-lg)]',
-              // Mobile: fixed card under topbar, full usable width — never clipped
-              'fixed left-3 right-3 top-[3.75rem] max-h-[min(72dvh,480px)] rounded-xl',
-              // Desktop: dropdown under the bell
-              'sm:absolute sm:left-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[360px] sm:max-h-[min(70vh,440px)]'
-            )}
-          >
-            {/* Header */}
-            <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3.5 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-sm font-semibold text-[var(--fg)]">Notifications</h2>
-                  {unread > 0 ? (
-                    <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-[var(--brand)] px-1.5 text-[10px] font-semibold text-white">
-                      {unread > 99 ? '99+' : unread}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 truncate text-[11px] text-[var(--fg-muted)]">
-                  {unread > 0 ? `${unread} unread` : 'Recent updates'}
-                </p>
-              </div>
-
-              {unread > 0 ? (
-                <button
-                  type="button"
-                  className="shrink-0 rounded-md px-2 py-1.5 text-[11px] font-semibold text-[var(--brand)] hover:bg-[var(--brand-soft)]"
-                  onClick={() => markRead.mutate({ all: true })}
-                  disabled={markRead.isPending}
-                >
-                  Mark all read
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={close}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--fg-muted)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--fg)]"
-                aria-label="Close notifications"
-                title="Close"
-              >
-                <X className="h-4 w-4" strokeWidth={2.5} />
-              </button>
-            </div>
-
-            {/* List */}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {isLoading ? (
-                <div className="px-4 py-10 text-center text-xs text-[var(--fg-muted)]">Loading…</div>
-              ) : items.length === 0 ? (
-                <div className="px-4 py-10 text-center">
-                  <Bell className="mx-auto h-5 w-5 text-slate-300" />
-                  <p className="mt-2 text-sm font-medium text-[var(--fg)]">No notifications</p>
-                  <p className="mt-0.5 text-xs text-[var(--fg-muted)]">You’re all caught up.</p>
-                </div>
-              ) : (
-                <ul className="divide-y divide-[var(--divider)]">
-                  {items.map((n) => {
-                    const Icon = noteIcon(n.type);
-                    const unreadItem = !n.readAt;
-                    return (
-                      <li key={n._id}>
-                        <button
-                          type="button"
-                          className={cn(
-                            'flex w-full items-start gap-3 px-3.5 py-3 text-left transition hover:bg-[var(--bg-subtle)]',
-                            unreadItem && 'bg-[var(--brand-soft)]/50'
-                          )}
-                          onClick={async () => {
-                            if (unreadItem) await markRead.mutateAsync({ ids: [n._id] });
-                            close();
-                            if (n.link) navigate(n.link);
-                            else navigate('/alerts?tab=notifications');
-                          }}
-                        >
-                          <span
-                            className={cn(
-                              'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-                              noteTone(n.type)
-                            )}
-                          >
-                            <Icon className="h-3.5 w-3.5" />
-                          </span>
-                          <div className="min-w-0 flex-1 overflow-hidden">
-                            <div className="flex items-center gap-1.5">
-                              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--fg)]">
-                                {n.title}
-                              </span>
-                              {unreadItem ? (
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand)]" />
-                              ) : null}
-                            </div>
-                            <p className="mt-0.5 line-clamp-2 break-words text-[12px] leading-snug text-[var(--fg-secondary)]">
-                              {n.message}
-                            </p>
-                            <p className="mt-1 text-[10px] text-[var(--fg-muted)]">
-                              {formatDateTime(n.createdAt)}
-                            </p>
-                          </div>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-
-            {/* Footer — single primary action; X already closes */}
-            <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-subtle)] p-2.5">
-              <button
-                type="button"
-                className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[var(--brand)] text-[12px] font-semibold text-white transition hover:bg-[var(--brand-deep)]"
-                onClick={() => {
-                  close();
-                  navigate('/alerts?tab=notifications');
-                }}
-              >
-                View all notifications
-              </button>
-            </div>
-          </div>
-        </>
-      ) : null}
+      {panel}
     </div>
   );
 }

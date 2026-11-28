@@ -49,7 +49,7 @@ export function Topbar({ title, breadcrumb }: { title?: string; breadcrumb?: str
   const isDark = theme === 'dark';
 
   return (
-    <header className="z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg-header)]/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md supports-[backdrop-filter]:bg-[var(--bg-header)]/90">
+    <header className="relative z-40 shrink-0 border-b border-[var(--border)] bg-[var(--bg-header)] pt-[env(safe-area-inset-top,0px)]">
       <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 md:h-16 md:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Button

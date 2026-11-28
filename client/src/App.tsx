@@ -90,16 +90,23 @@ export default function App() {
   useEffect(() => {
     let mounted = true;
     async function initSession() {
-      const { accessToken } = useAuthStore.getState();
-      // If no token exists in memory/storage OR if it is expired, restore from 7-day cookie
-      if (!accessToken || isTokenExpired(accessToken)) {
-        await refreshSession();
-      }
-      if (mounted) {
-        useAuthStore.setState({ isRestoring: false });
+      try {
+        const { accessToken } = useAuthStore.getState();
+        // If no token exists in memory/storage OR if it is expired, restore from 7-day cookie
+        if (!accessToken || isTokenExpired(accessToken)) {
+          // Don't hang forever on cold API / flaky Android network (blank/spinner lock)
+          await Promise.race([
+            refreshSession(),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000)),
+          ]);
+        }
+      } finally {
+        if (mounted) {
+          useAuthStore.setState({ isRestoring: false });
+        }
       }
     }
-    initSession();
+    void initSession();
     return () => {
       mounted = false;
     };

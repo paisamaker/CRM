@@ -313,7 +313,7 @@ function CeoDashboard() {
             </button>
 
             {showRangeDropdown && (
-              <div className="absolute right-0 z-30 mt-1.5 w-48 rounded-xl border border-[#E5E7EB] bg-white p-1.5 shadow-lg">
+              <div className="absolute right-0 z-20 mt-1.5 w-48 rounded-xl border border-[#E5E7EB] bg-white p-1.5 shadow-lg">
                 <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#667085]">
                   Select Time Window
                 </div>

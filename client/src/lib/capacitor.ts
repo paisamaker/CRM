@@ -30,6 +30,30 @@ export function isTrustedCrmUrl(url: string): boolean {
   return TRUSTED_CRM_HOSTS.has(host);
 }
 
+function rootLooksBlank(): boolean {
+  const root = document.getElementById('root');
+  if (!root) return true;
+  if (root.childElementCount === 0) return true;
+  const rect = root.getBoundingClientRect();
+  // WebView resume can leave a 0-height root → pure white screen
+  if (rect.height < 48 && document.body.getBoundingClientRect().height < 48) return true;
+  return false;
+}
+
+function forceLayoutRepaint() {
+  try {
+    const html = document.documentElement;
+    const body = document.body;
+    // Nudge WebView to recalculate viewport after resume
+    html.style.minHeight = '100%';
+    body.style.minHeight = '100%';
+    void body.offsetHeight;
+    window.dispatchEvent(new Event('resize'));
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
  * Initialize native UX when running inside Capacitor.
  * Call once from main.tsx.
@@ -46,7 +70,18 @@ export async function initCapacitorApp(): Promise<void> {
 
     await StatusBar.setBackgroundColor({ color: '#FFFFFF' }).catch(() => undefined);
     await StatusBar.setStyle({ style: Style.Light }).catch(() => undefined);
-    await SplashScreen.hide().catch(() => undefined);
+
+    // Hide splash only after first paint so users never see a blank white frame
+    const hideSplash = () => {
+      void SplashScreen.hide({ fadeOutDuration: 200 }).catch(() => undefined);
+    };
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        hideSplash();
+        // Fallback if rAF never fires (rare WebView bug)
+        setTimeout(hideSplash, 1500);
+      });
+    });
 
     // Hardware back: navigate history first, exit only on root
     App.addListener('backButton', ({ canGoBack }) => {
@@ -55,6 +90,37 @@ export async function initCapacitorApp(): Promise<void> {
         return;
       }
       void App.exitApp();
+    });
+
+    // Cold resume / background return: recover blank WebView (common on Android)
+    let lastActiveAt = Date.now();
+    App.addListener('appStateChange', ({ isActive }) => {
+      if (!isActive) {
+        lastActiveAt = Date.now();
+        return;
+      }
+
+      forceLayoutRepaint();
+
+      const awayMs = Date.now() - lastActiveAt;
+      // After a longer background stay, WebView often paints white until reload
+      window.setTimeout(() => {
+        if (!rootLooksBlank()) return;
+        if (awayMs > 30_000) {
+          window.location.reload();
+          return;
+        }
+        // Soft retry: one more reflow, then reload if still blank
+        forceLayoutRepaint();
+        window.setTimeout(() => {
+          if (rootLooksBlank()) window.location.reload();
+        }, 400);
+      }, 250);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      forceLayoutRepaint();
     });
 
     // Open non-CRM links in the system browser

@@ -23,6 +23,8 @@ public class MainActivity extends BridgeActivity {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         getWindow().setStatusBarColor(Color.parseColor("#FFFFFF"));
         getWindow().setNavigationBarColor(Color.parseColor("#FFFFFF"));
+        // Avoid a pure-white flash before remote CRM paints
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#F4F5F7"));
         WindowInsetsControllerCompat insets =
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (insets != null) {
@@ -30,21 +32,55 @@ public class MainActivity extends BridgeActivity {
             insets.setAppearanceLightNavigationBars(true);
         }
 
-        WebView webView = this.bridge != null ? this.bridge.getWebView() : null;
+        configureWebView();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        WebView webView = getBridgeWebView();
         if (webView != null) {
-            WebSettings settings = webView.getSettings();
-            settings.setDomStorageEnabled(true);
-            settings.setDatabaseEnabled(true);
-            settings.setJavaScriptEnabled(true);
-            settings.setMediaPlaybackRequiresUserGesture(false);
-            settings.setLoadWithOverviewMode(true);
-            settings.setUseWideViewPort(true);
-            settings.setSupportZoom(false);
-            settings.setBuiltInZoomControls(false);
-            settings.setDisplayZoomControls(false);
-            settings.setAllowFileAccess(false);
-            settings.setAllowContentAccess(true);
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            webView.onResume();
+            webView.resumeTimers();
+            // Kick a layout pass — Android WebView sometimes stays blank after background
+            webView.requestLayout();
+            webView.invalidate();
         }
+    }
+
+    @Override
+    public void onPause() {
+        WebView webView = getBridgeWebView();
+        if (webView != null) {
+            // Do NOT call pauseTimers() — it is a common cause of blank white screens on resume
+            webView.onPause();
+        }
+        super.onPause();
+    }
+
+    private WebView getBridgeWebView() {
+        return this.bridge != null ? this.bridge.getWebView() : null;
+    }
+
+    private void configureWebView() {
+        WebView webView = getBridgeWebView();
+        if (webView == null) return;
+
+        webView.setBackgroundColor(Color.parseColor("#F4F5F7"));
+        WebSettings settings = webView.getSettings();
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setJavaScriptEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // Keep pages in memory longer across brief backgrounding
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
     }
 }
