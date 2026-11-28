@@ -219,42 +219,24 @@ export async function downloadFacilityTransactionSlip(facilityId: string) {
   const { facility, entries } = await fetchFacilityStatement(facilityId);
   const baseName = statementBaseName(facility);
   const { downloadApiBlob } = await import('@/lib/downloadFile');
-  const { buildCreditSlipPdfBlob } = await import('./creditSlipPdf');
-  const { formatCurrency } = await import('@/lib/utils');
+  const { buildCreditSlipPdfBlob, slipPdfMoney } = await import('./creditSlipPdf');
 
-  let blob: Blob | null = null;
-  try {
-    const res = await api.get(`/finance/credit/facilities/${facilityId}/pdf`, {
-      responseType: 'blob',
-    });
-    if (res.data instanceof Blob && res.data.type.includes('pdf')) {
-      blob = res.data;
-    } else if (res.data instanceof Blob && res.data.size > 4) {
-      const head = await res.data.slice(0, 4).text();
-      if (head.startsWith('%PDF')) blob = res.data;
-    }
-  } catch {
-    /* server /pdf may not be deployed yet */
-  }
-
-  if (!blob) {
-    const kindLabel = facility.kind === 'loan' ? 'Loan' : 'Credit';
-    const dirLabel = facility.direction === 'lent' ? 'Lent' : 'Borrowed';
-    blob = buildCreditSlipPdfBlob({
-      filename: `${baseName}.pdf`,
-      heading: 'Facility transaction slip',
-      subheading: `CR-${facility.facilityNumber} · ${kindLabel} · ${dirLabel}`,
-      partyName: facility.partyName,
-      status: facility.status,
-      cards: [
-        { label: 'Facility', value: facility.title },
-        { label: 'Party', value: facility.partyName },
-        { label: 'Outstanding', value: formatCurrency(facility.outstandingBalance || 0) },
-        { label: 'Principal', value: formatCurrency(facility.principalAmount || 0) },
-      ],
-      entries,
-    });
-  }
+  const kindLabel = facility.kind === 'loan' ? 'Loan' : 'Credit';
+  const dirLabel = facility.direction === 'lent' ? 'Lent' : 'Borrowed';
+  const blob = buildCreditSlipPdfBlob({
+    filename: `${baseName}.pdf`,
+    heading: 'Facility transaction slip',
+    subheading: `CR-${facility.facilityNumber} - ${kindLabel} - ${dirLabel}`,
+    partyName: facility.partyName,
+    status: facility.status,
+    cards: [
+      { label: 'Facility', value: facility.title },
+      { label: 'Party', value: facility.partyName },
+      { label: 'Outstanding', value: slipPdfMoney(facility.outstandingBalance || 0) },
+      { label: 'Principal', value: slipPdfMoney(facility.principalAmount || 0) },
+    ],
+    entries,
+  });
 
   await downloadApiBlob(blob, `${baseName}.pdf`, {
     mimeType: 'application/pdf',

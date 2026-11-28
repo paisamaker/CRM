@@ -216,41 +216,23 @@ export async function downloadPartyTransactionSlip(partyId: string) {
   const { party, entries } = await fetchPartyStatement(partyId);
   const baseName = statementBaseName(party.name);
   const { downloadApiBlob } = await import('@/lib/downloadFile');
-  const { buildCreditSlipPdfBlob } = await import('./creditSlipPdf');
-  const { formatCurrency } = await import('@/lib/utils');
+  const { buildCreditSlipPdfBlob, slipPdfMoney } = await import('./creditSlipPdf');
 
-  let blob: Blob | null = null;
-  try {
-    const res = await api.get(`/finance/credit/parties/${partyId}/pdf`, {
-      responseType: 'blob',
-    });
-    // Axios returns JSON error bodies as blob too — detect non-PDF
-    if (res.data instanceof Blob && res.data.type.includes('pdf')) {
-      blob = res.data;
-    } else if (res.data instanceof Blob && res.data.size > 4) {
-      const head = await res.data.slice(0, 4).text();
-      if (head.startsWith('%PDF')) blob = res.data;
-    }
-  } catch {
-    /* server /pdf may not be deployed yet — fall back to client PDF */
-  }
-
-  if (!blob) {
-    blob = buildCreditSlipPdfBlob({
-      filename: `${baseName}.pdf`,
-      heading: 'Person credit statement',
-      subheading: `Generated ${new Date().toLocaleString()}`,
-      partyName: party.name,
-      status: party.accountStatus || party.status,
-      cards: [
-        { label: 'Person', value: party.name },
-        { label: 'Outstanding', value: formatCurrency(party.outstandingBalance || 0) },
-        { label: 'Total credit', value: formatCurrency(party.totalCreditAdded || 0) },
-        { label: 'Total repaid', value: formatCurrency(party.totalRepaid || 0) },
-      ],
-      entries,
-    });
-  }
+  // Prefer client PDF so amounts render correctly (₹ glyph breaks Helvetica on device PDFs)
+  const blob = buildCreditSlipPdfBlob({
+    filename: `${baseName}.pdf`,
+    heading: 'Person credit statement',
+    subheading: `Generated ${new Date().toLocaleString('en-IN')}`,
+    partyName: party.name,
+    status: party.accountStatus || party.status,
+    cards: [
+      { label: 'Person', value: party.name },
+      { label: 'Outstanding', value: slipPdfMoney(party.outstandingBalance || 0) },
+      { label: 'Total credit', value: slipPdfMoney(party.totalCreditAdded || 0) },
+      { label: 'Total repaid', value: slipPdfMoney(party.totalRepaid || 0) },
+    ],
+    entries,
+  });
 
   await downloadApiBlob(blob, `${baseName}.pdf`, {
     mimeType: 'application/pdf',

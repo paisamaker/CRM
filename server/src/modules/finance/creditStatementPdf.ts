@@ -25,7 +25,8 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 function inr(n: number) {
-  return `₹ ${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  // Use "Rs" — Helvetica/standard PDF fonts often lack the ₹ glyph
+  return `Rs ${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
 function entryKind(e: EntryRow): 'credit' | 'repayment' | 'other' {
