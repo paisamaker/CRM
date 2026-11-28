@@ -26,6 +26,7 @@ import {
   ensurePartyLentFacility,
   postPartyLedgerEntry,
 } from './creditPartyService.js';
+import { pipeCreditStatementPdf } from './creditStatementPdf.js';
 
 /**
  * Credit / Loan ledger — completely separate from operating Transaction P&L.
@@ -619,6 +620,69 @@ router.get(
     res.json({
       success: true,
       data: { facility, entries, excludedFromMainFinance: true },
+    });
+  })
+);
+
+/** Facility statement as PDF (for app Share / Save). */
+router.get(
+  '/facilities/:id/pdf',
+  authorize('transactions', 'read'),
+  asyncHandler(async (req, res) => {
+    const id = paramId(req.params.id);
+    const facility = await CreditFacility.findById(id).lean();
+    if (!facility) throw new NotFoundError('Credit facility not found');
+
+    const entries = await CreditEntry.find({ facility: id })
+      .populate('createdBy', 'name email')
+      .sort({ date: 1, entryNumber: 1 })
+      .lean();
+
+    const kindLabel = facility.kind === 'loan' ? 'Loan' : 'Credit';
+    const dirLabel = facility.direction === 'lent' ? 'Lent' : 'Borrowed';
+    pipeCreditStatementPdf(res, {
+      title: 'Facility transaction slip',
+      subtitle: `${facility.title} · CR-${facility.facilityNumber} · ${kindLabel} · ${dirLabel}`,
+      partyName: facility.partyName,
+      outstanding: facility.outstandingBalance || 0,
+      principal: facility.principalAmount || 0,
+      status: facility.status,
+      filenameBase: `Facility_Statement_${facility.title || facility.partyName}`,
+      entries: entries as never[],
+    });
+  })
+);
+
+/** Person credit statement as PDF (for app Share / Save). */
+router.get(
+  '/parties/:id/pdf',
+  authorize('transactions', 'read'),
+  asyncHandler(async (req, res) => {
+    const id = paramId(req.params.id);
+    const party = await CreditParty.findById(id).lean();
+    if (!party) throw new NotFoundError('Credit person not found');
+
+    const totals = await computePartyTotals(id);
+    const facilities = await CreditFacility.find({ party: id }).select('_id').lean();
+    const facilityIds = facilities.map((f) => f._id);
+    const entries = facilityIds.length
+      ? await CreditEntry.find({ facility: { $in: facilityIds } })
+          .populate('createdBy', 'name email')
+          .sort({ date: 1, entryNumber: 1 })
+          .lean()
+      : [];
+
+    pipeCreditStatementPdf(res, {
+      title: 'Person credit statement',
+      subtitle: party.name,
+      partyName: party.name,
+      outstanding: totals.outstanding,
+      totalCredit: totals.totalCreditAdded,
+      totalRepaid: totals.totalRepaid,
+      status:
+        party.status !== 'active' ? 'inactive' : totals.outstanding > 0 ? 'outstanding' : 'settled',
+      filenameBase: `Credit_Statement_${party.name}`,
+      entries: entries as never[],
     });
   })
 );

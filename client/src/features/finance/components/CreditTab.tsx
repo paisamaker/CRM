@@ -208,7 +208,7 @@ export function CreditTab() {
     try {
       toast.info(`Preparing slip for ${p.name}…`);
       await downloadPartyTransactionSlip(p._id);
-      toast.success('Slip ready — save or share the file from the sheet');
+      toast.success('PDF ready — save or share from the sheet');
     } catch (e) {
       toast.error(getErrorMessage(e) || 'Could not download slip');
     } finally {
@@ -219,9 +219,9 @@ export function CreditTab() {
   const handleDownloadFacilitySlip = async (f: CreditFacilityItem) => {
     setSlipDownloadingId(f._id);
     try {
-      toast.info(`Preparing slip for ${f.title}…`);
+      toast.info(`Preparing PDF for ${f.title}…`);
       await downloadFacilityTransactionSlip(f._id);
-      toast.success('Slip ready — save or share the file from the sheet');
+      toast.success('PDF ready — save or share from the sheet');
     } catch (e) {
       toast.error(getErrorMessage(e) || 'Could not download slip');
     } finally {

@@ -89,9 +89,9 @@ export function CreditFacilityDetailModal({
     if (!facilityId) return;
     setDownloading(true);
     try {
-      toast.info('Preparing facility slip…');
+      toast.info('Preparing facility PDF…');
       await downloadFacilityTransactionSlip(facilityId);
-      toast.success('Slip ready — save or share the file from the sheet');
+      toast.success('PDF ready — save or share from the sheet');
     } catch (e) {
       toast.error(getErrorMessage(e) || 'Could not download slip');
     } finally {

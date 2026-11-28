@@ -211,14 +211,19 @@ function statementBaseName(partyName: string) {
   return `Credit_Statement_${safeFileName(partyName)}_${date}`;
 }
 
-/** Opens a printable slip with the person account name as the default PDF filename. */
+/** Downloads a real PDF person statement (Share/Save on Android). */
 export async function downloadPartyTransactionSlip(partyId: string) {
-  const { party, entries } = await fetchPartyStatement(partyId);
+  const { party } = await fetchPartyStatement(partyId);
   const baseName = statementBaseName(party.name);
-  const html = buildSlipHtml(party, entries, baseName);
-  const { openPrintableSlip } = await import('@/lib/openPrintableSlip');
-  await openPrintableSlip(html, baseName);
-  return { party, entries };
+  const res = await api.get(`/finance/credit/parties/${partyId}/pdf`, {
+    responseType: 'blob',
+  });
+  const { downloadApiBlob } = await import('@/lib/downloadFile');
+  await downloadApiBlob(res.data as Blob, `${baseName}.pdf`, {
+    mimeType: 'application/pdf',
+    title: baseName,
+  });
+  return { party };
 }
 
 /** CSV export with all transaction fields. */

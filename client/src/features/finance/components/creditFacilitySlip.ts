@@ -214,14 +214,19 @@ function downloadBlob(filename: string, blob: Blob) {
   document.body.removeChild(a);
 }
 
-/** Opens a printable facility slip with facility name as the default PDF filename. */
+/** Downloads a real PDF facility statement (Share/Save on Android). */
 export async function downloadFacilityTransactionSlip(facilityId: string) {
-  const { facility, entries } = await fetchFacilityStatement(facilityId);
+  const { facility } = await fetchFacilityStatement(facilityId);
   const baseName = statementBaseName(facility);
-  const html = buildSlipHtml(facility, entries, baseName);
-  const { openPrintableSlip } = await import('@/lib/openPrintableSlip');
-  await openPrintableSlip(html, baseName);
-  return { facility, entries };
+  const res = await api.get(`/finance/credit/facilities/${facilityId}/pdf`, {
+    responseType: 'blob',
+  });
+  const { downloadApiBlob } = await import('@/lib/downloadFile');
+  await downloadApiBlob(res.data as Blob, `${baseName}.pdf`, {
+    mimeType: 'application/pdf',
+    title: baseName,
+  });
+  return { facility };
 }
 
 /** CSV export for a single facility. */
