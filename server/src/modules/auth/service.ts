@@ -149,12 +149,31 @@ export async function login(email: string, password: string, req?: Request) {
   );
   if (!user) throw new UnauthorizedError('Invalid email or password');
 
+  // Auto-clear expired lockouts so accounts are not stuck locked forever
+  if (user.lockUntil && user.lockUntil <= new Date()) {
+    user.lockUntil = undefined;
+    user.failedAttempts = 0;
+    if (user.status === 'locked') user.status = 'active';
+    await user.save();
+  }
+
   if (user.lockUntil && user.lockUntil > new Date()) {
-    throw new AppError('Account locked due to failed attempts. Try again later.', 423, 'ACCOUNT_LOCKED');
+    const minsLeft = Math.max(1, Math.ceil((user.lockUntil.getTime() - Date.now()) / 60000));
+    throw new AppError(
+      `Account locked due to failed attempts. Try again in ${minsLeft} minute${minsLeft === 1 ? '' : 's'}.`,
+      423,
+      'ACCOUNT_LOCKED'
+    );
   }
 
   if (user.status === 'disabled') throw new ForbiddenError('Account is disabled');
   if (user.status === 'invited') throw new ForbiddenError('Please accept your invite first');
+  if (user.status === 'locked') {
+    // Status stuck locked without an active lockUntil — treat as unlockable
+    user.status = 'active';
+    user.failedAttempts = 0;
+    user.lockUntil = undefined;
+  }
 
   const valid = await comparePassword(password, user.passwordHash);
   if (!valid) {
@@ -163,6 +182,13 @@ export async function login(email: string, password: string, req?: Request) {
       user.lockUntil = new Date(Date.now() + settings.passwordPolicy.lockMinutes * 60 * 1000);
       user.status = 'locked';
       user.failedAttempts = 0;
+      await user.save();
+      const mins = settings.passwordPolicy.lockMinutes;
+      throw new AppError(
+        `Too many failed attempts. Account locked for ${mins} minute${mins === 1 ? '' : 's'}.`,
+        423,
+        'ACCOUNT_LOCKED'
+      );
     }
     await user.save();
     throw new UnauthorizedError('Invalid email or password');
