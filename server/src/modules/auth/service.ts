@@ -197,7 +197,6 @@ export async function login(email: string, password: string, req?: Request) {
 
   user.failedAttempts = 0;
   user.lockUntil = undefined;
-  if (user.status === 'locked') user.status = 'active';
 
   // Password expiry (configurable)
   if (
