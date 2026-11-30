@@ -7,9 +7,12 @@ import { Alert } from '../../models/Alert.js';
 import { Notification } from '../../models/Notification.js';
 import { Approval } from '../../models/Approval.js';
 import { PaymentRequest } from '../../models/PaymentRequest.js';
+import { ForexRequest } from '../../models/ForexRequest.js';
 import { Conversation } from '../../models/Conversation.js';
 import { ChatMessage } from '../../models/ChatMessage.js';
 import { LeaveRequest } from '../../models/LeaveRequest.js';
+import { User } from '../../models/User.js';
+import { isForexDesignation } from '../../utils/forex.js';
 import { paginate } from '../../utils/pagination.js';
 import { NotFoundError } from '../../utils/AppError.js';
 import { runAlertEngine } from '../../jobs/alertEngine.js';
@@ -130,7 +133,21 @@ router.get(
     const role = req.user!.role;
     const uid = new mongoose.Types.ObjectId(userId);
 
-    const [pendingApprovals, paymentActionable, projectNotifs, meetingNotifs, pendingLeaves, conversationIds] =
+    const forexBadgePromise = (async () => {
+      if (role === 'ceo' || role === 'manager') {
+        return ForexRequest.countDocuments({
+          status: { $in: ['INFO_REQUESTED', 'AWAITING_CEO_APPROVAL'] },
+        });
+      }
+      const me = await User.findById(userId).select('designation').lean();
+      if (!isForexDesignation(me?.designation)) return 0;
+      return ForexRequest.countDocuments({
+        assignedTo: userId,
+        status: { $in: ['PENDING_FOREX_APPROVAL', 'INFO_REQUESTED'] },
+      });
+    })();
+
+    const [pendingApprovals, paymentActionable, projectNotifs, meetingNotifs, pendingLeaves, conversationIds, forexRequests] =
       await Promise.all([
         role === 'ceo'
           ? Approval.countDocuments({
@@ -152,6 +169,7 @@ router.get(
           ? LeaveRequest.countDocuments({ status: 'pending' })
           : Promise.resolve(0),
         Conversation.find({ members: uid }).select('_id').lean(),
+        forexBadgePromise,
       ]);
 
     const convIds = conversationIds.map((c) => c._id);
@@ -171,6 +189,7 @@ router.get(
       data: {
         projects: projectNotifs,
         paymentRequests: paymentActionable,
+        forexRequests,
         approvals: pendingApprovals,
         chat,
         meetings: meetingNotifs,
@@ -189,7 +208,9 @@ router.post(
     const body = z
       .object({
         scopes: z
-          .array(z.enum(['projects', 'paymentRequests', 'approvals', 'chat', 'meetings', 'leaves']))
+          .array(
+            z.enum(['projects', 'paymentRequests', 'forexRequests', 'approvals', 'chat', 'meetings', 'leaves'])
+          )
           .min(1),
       })
       .parse(req.body);
@@ -202,6 +223,13 @@ router.post(
       let filter: Record<string, unknown> | null = null;
       if (scope === 'projects') filter = projectNotifFilter(userId);
       if (scope === 'paymentRequests') filter = paymentNotifFilter(userId);
+      if (scope === 'forexRequests') {
+        filter = {
+          user: userId,
+          readAt: null,
+          $or: [{ type: 'forex_request' }, { link: { $regex: /\/finance\/forex/i } }],
+        };
+      }
       if (scope === 'approvals') filter = approvalNotifFilter(userId);
       if (scope === 'meetings') filter = meetingNotifFilter(userId);
       // chat / leave queue badges are entity counts, not notification ack

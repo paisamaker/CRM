@@ -6,10 +6,12 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatCurrency(value: number, currency = 'INR') {
-  return new Intl.NumberFormat('en-IN', {
+  const code = String(currency || 'INR').toUpperCase();
+  const locale = code === 'USD' ? 'en-US' : 'en-IN';
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
-    currency,
-    maximumFractionDigits: 0,
+    currency: code,
+    maximumFractionDigits: code === 'USD' ? 2 : 0,
   }).format(value || 0);
 }
 

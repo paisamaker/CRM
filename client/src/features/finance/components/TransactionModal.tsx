@@ -26,6 +26,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input, Label, Select } from '@/components/ui/Input';
 import { useAuthStore } from '@/stores/auth';
+import { currencyLabel, isForexDesignation, transactionCurrencyForUser } from '@/lib/forex';
 import { DocumentScannerDropzone, type ScanResultPayload } from './DocumentScannerDropzone';
 import { syncFinanceQueries } from '../financeSync';
 
@@ -68,9 +69,14 @@ export function TransactionModal({
   autoOpenScanner = false,
 }: Props) {
   const role = useAuthStore((s) => s.user?.role);
+  const designation = useAuthStore((s) => s.user?.designation);
   const qc = useQueryClient();
 
   const isEditing = !!editingTransaction?._id;
+  const isForexUser = isForexDesignation(designation);
+  const txCurrency = transactionCurrencyForUser(designation);
+  const amountLabel = `Amount (${currencyLabel(txCurrency)})`;
+  const taxLabel = `Tax / GST (${currencyLabel(txCurrency)})`;
 
   const [form, setForm] = useState({
     type: initialType,
@@ -447,6 +453,7 @@ export function TransactionModal({
         category: form.category || categories[0],
         amount: numAmount,
         taxAmount: Number(form.taxAmount || 0),
+        currency: txCurrency,
         title: form.title.trim() || undefined,
         description: form.description.trim() || undefined,
         date: cleanDate,
@@ -490,7 +497,11 @@ export function TransactionModal({
       open={open}
       onClose={onClose}
       title={isEditing ? 'Edit Transaction' : `Record ${form.type === 'revenue' ? 'Income' : 'Expense'}`}
-      description="Enter transaction details or scan a receipt/bill to auto-fill"
+      description={
+        isForexUser
+          ? 'FOREX designation — all amounts are recorded in US Dollars (USD) only'
+          : 'Enter transaction details or scan a receipt/bill to auto-fill'
+      }
       variant="dialog"
       size="lg"
       footer={
@@ -518,6 +529,13 @@ export function TransactionModal({
       }
     >
       <div className="space-y-4">
+        {isForexUser ? (
+          <div className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs text-teal-900">
+            <span className="font-semibold">FOREX mode:</span> this account records every transaction in{' '}
+            <strong>USD ($)</strong> only. INR is disabled for your designation.
+          </div>
+        ) : null}
+
         {/* Prominent Scan Bill / Receipt Trigger (Only for new transactions) */}
         {!isEditing && (
           <div className="rounded-2xl border border-teal-500/30 bg-gradient-to-r from-teal-500/10 via-cyan-500/10 to-purple-500/10 p-3.5 shadow-sm">
@@ -627,7 +645,7 @@ export function TransactionModal({
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <Label required>Amount (INR ₹)</Label>
+              <Label required>{amountLabel}</Label>
               {uncertainFields['amount'] && (
                 <span className="text-[10px] bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/30 flex items-center gap-1">
                   <AlertCircle className="w-3 h-3" /> Please Verify
@@ -648,6 +666,11 @@ export function TransactionModal({
                 }
               }}
             />
+            {isForexUser ? (
+              <p className="mt-1.5 text-[11px] font-medium text-teal-800">
+                Currency locked to USD for FOREX users
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -655,7 +678,7 @@ export function TransactionModal({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <Label>Tax / GST (INR ₹)</Label>
+              <Label>{taxLabel}</Label>
               {uncertainFields['taxAmount'] && (
                 <span className="text-[10px] bg-amber-500/20 text-amber-400 px-1 rounded">Verify</span>
               )}

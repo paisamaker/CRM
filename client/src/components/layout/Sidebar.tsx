@@ -22,6 +22,7 @@ import {
   MessageSquare,
   FileText,
   CreditCard,
+  DollarSign,
   HandCoins,
   Video,
   Plane,
@@ -40,12 +41,13 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   roles: string[];
   resource?: string;
-  badgeKey?: 'projects' | 'paymentRequests' | 'approvals' | 'chat' | 'meetings' | 'leaves';
+  badgeKey?: 'projects' | 'paymentRequests' | 'forexRequests' | 'approvals' | 'chat' | 'meetings' | 'leaves';
 }
 
 type SidebarBadges = {
   projects: number;
   paymentRequests: number;
+  forexRequests: number;
   approvals: number;
   chat: number;
   meetings: number;
@@ -106,6 +108,7 @@ const sections: NavSection[] = [
       { to: '/finance', label: 'Finance Overview', icon: Landmark, roles: ['ceo', 'manager', 'finance'], resource: 'finance_overview' },
       { to: '/finance/transactions', label: 'Transactions', icon: Wallet, roles: ['ceo', 'manager', 'finance', 'employee'], resource: 'transactions' },
       { to: '/finance/payment-requests', label: 'Payment Requests', icon: CreditCard, roles: ['ceo', 'manager', 'finance', 'employee'], resource: 'transactions', badgeKey: 'paymentRequests' },
+      { to: '/finance/forex', label: 'Forex Dollars', icon: DollarSign, roles: ['ceo', 'manager', 'finance', 'employee'], resource: 'forex_requests', badgeKey: 'forexRequests' },
       { to: '/finance/credit', label: 'Credit & Loans', icon: HandCoins, roles: ['ceo', 'manager'] },
       { to: '/finance/invoices', label: 'Bills & Invoices', icon: FileText, roles: ['ceo', 'manager', 'finance'], resource: 'invoices' },
       { to: '/finance/payroll', label: 'Salary & Payroll', icon: Users, roles: ['ceo', 'finance'], resource: 'payroll' },
@@ -155,6 +158,7 @@ function NavContent({
   const badgeMap: SidebarBadges = {
     projects: badges?.projects || 0,
     paymentRequests: badges?.paymentRequests || 0,
+    forexRequests: badges?.forexRequests || 0,
     approvals: badges?.approvals || 0,
     chat: badges?.chat || 0,
     meetings: badges?.meetings || 0,

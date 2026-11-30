@@ -40,7 +40,8 @@ export type Resource =
   | 'attendance'
   | 'teams'
   | 'meetings'
-  | 'leaves';
+  | 'leaves'
+  | 'forex_requests';
 
 type PermissionMap = Record<Role, Partial<Record<Resource, Action[]>>>;
 
@@ -80,6 +81,7 @@ export const PERMISSIONS: PermissionMap = {
     teams: ALL,
     meetings: CRUD,
     leaves: ['read', 'approve', 'manage'],
+    forex_requests: ALL,
   },
   /**
    * Manager ≈ employee + bill/invoice drafting.
@@ -109,6 +111,7 @@ export const PERMISSIONS: PermissionMap = {
     teams: CRUD,
     meetings: CRUD,
     leaves: ['create', 'read'],
+    forex_requests: ['create', 'read', 'update', 'delete', 'approve'],
   },
   finance: {
     dashboard_employee: READ,
@@ -136,6 +139,8 @@ export const PERMISSIONS: PermissionMap = {
     teams: READ,
     meetings: CRUD,
     leaves: ['create', 'read'],
+    /** FOREX designation staff only — assignment enforced in routes */
+    forex_requests: ['read', 'update', 'approve', 'submit'],
   },
   employee: {
     dashboard_employee: READ,
@@ -156,6 +161,8 @@ export const PERMISSIONS: PermissionMap = {
     teams: READ,
     meetings: CRUD,
     leaves: ['create', 'read'],
+    /** FOREX designation staff only — assignment enforced in routes */
+    forex_requests: ['read', 'update', 'approve', 'submit'],
   },
 };
 

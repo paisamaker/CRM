@@ -15,6 +15,11 @@ let io: Server | null = null;
 const presenceCounts = new Map<string, number>();
 /** userId -> lastSeen ISO */
 const lastSeenMap = new Map<string, string>();
+/**
+ * Users with an open attendance check-in stay "online" until checkout,
+ * even if their browser/socket disconnects.
+ */
+const attendanceOnline = new Set<string>();
 
 function isAllowedOrigin(origin: string): boolean {
   const norm = origin.replace(/\/+$/, '');
@@ -26,12 +31,22 @@ function isAllowedOrigin(origin: string): boolean {
   return false;
 }
 
+function hasSocketPresence(userId: string): boolean {
+  return (presenceCounts.get(userId) || 0) > 0;
+}
+
 export function getOnlineUserIds(): string[] {
-  return [...presenceCounts.keys()].filter((id) => (presenceCounts.get(id) || 0) > 0);
+  const ids = new Set<string>();
+  for (const [id, count] of presenceCounts) {
+    if (count > 0) ids.add(id);
+  }
+  for (const id of attendanceOnline) ids.add(id);
+  return [...ids];
 }
 
 export function isUserOnline(userId: string): boolean {
-  return (presenceCounts.get(userId) || 0) > 0;
+  const id = String(userId);
+  return hasSocketPresence(id) || attendanceOnline.has(id);
 }
 
 function bumpPresence(userId: string, delta: number) {
@@ -45,7 +60,62 @@ function bumpPresence(userId: string, delta: number) {
   return next;
 }
 
+async function hydrateAttendanceOnline() {
+  try {
+    const { Attendance } = await import('../models/Attendance.js');
+    const { companyDateKey } = await import('../utils/timezone.js');
+    const date = companyDateKey();
+    const rows = await Attendance.find({
+      date,
+      checkInAt: { $ne: null },
+      checkOutAt: null,
+      status: 'checked_in',
+    })
+      .select('user')
+      .lean();
+    attendanceOnline.clear();
+    for (const row of rows) {
+      attendanceOnline.add(String(row.user));
+    }
+    logger.info({ count: attendanceOnline.size, date }, 'Hydrated attendance online presence');
+  } catch (err) {
+    logger.warn({ err }, 'Failed to hydrate attendance online presence');
+  }
+}
+
+/** Call after attendance check-in so the user shows online until checkout. */
+export function markCheckedInOnline(userId: string) {
+  const id = String(userId);
+  const alreadyOnline = isUserOnline(id);
+  attendanceOnline.add(id);
+  if (!alreadyOnline) {
+    io?.emit('presence:update', { userId: id, online: true });
+  }
+}
+
+/** Call after checkout / day-close; stays online if a live socket is still connected. */
+export function markCheckedOutOffline(userId: string) {
+  const id = String(userId);
+  attendanceOnline.delete(id);
+  if (!hasSocketPresence(id)) {
+    lastSeenMap.set(id, new Date().toISOString());
+    io?.emit('presence:update', {
+      userId: id,
+      online: false,
+      lastSeen: lastSeenMap.get(id),
+    });
+  }
+}
+
+export function clearAttendanceOnline(userIds: string[]) {
+  for (const userId of userIds) {
+    markCheckedOutOffline(userId);
+  }
+}
+
 export function initSocket(httpServer: HttpServer): Server {
+  void hydrateAttendanceOnline();
+
   io = new Server(httpServer, {
     cors: {
       origin: (origin, callback) => {
@@ -293,7 +363,8 @@ export function initSocket(httpServer: HttpServer): Server {
 
     socket.on('disconnect', () => {
       const remaining = bumpPresence(userId, -1);
-      if (remaining === 0) {
+      // Checked-in staff remain online until they check out
+      if (remaining === 0 && !attendanceOnline.has(userId)) {
         io?.emit('presence:update', {
           userId,
           online: false,

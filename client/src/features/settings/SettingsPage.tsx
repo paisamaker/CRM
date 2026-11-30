@@ -128,7 +128,11 @@ export function SettingsPage() {
       api.patch('/auth/profile', {
         name: name.trim(),
         phone: phone.trim(),
-        designation: designation.trim(),
+        designation: (() => {
+          const raw = designation.trim();
+          if (!raw) return '';
+          return raw.toUpperCase() === 'FOREX' ? 'FOREX' : raw;
+        })(),
         department: department.trim(),
       }),
     onSuccess: (res) => {

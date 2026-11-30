@@ -9,6 +9,7 @@ import { Badge, statusTone } from '@/components/ui/Badge';
 import { Input, Label, Select } from '@/components/ui/Input';
 import { useAuthStore } from '@/stores/auth';
 import { formatDate, cn } from '@/lib/utils';
+import { isForexDesignation, normalizeDesignation } from '@/lib/forex';
 import {
   Users,
   User,
@@ -158,7 +159,7 @@ export function UsersPage() {
         name: form.name.trim() || undefined,
         department: form.department || undefined,
         phone: form.phone.trim() || undefined,
-        designation: form.designation || undefined,
+        designation: normalizeDesignation(form.designation),
         joiningDate: form.joiningDate || undefined,
         manager: form.manager || undefined,
         employeeId: form.employeeId || undefined,
@@ -199,7 +200,11 @@ export function UsersPage() {
   }, [form.name, form.email, form.password, form.confirmPassword, accessMode]);
 
   const saveEdit = useMutation({
-    mutationFn: async () => api.patch(`/users/${editId}`, edit),
+    mutationFn: async () =>
+      api.patch(`/users/${editId}`, {
+        ...edit,
+        designation: normalizeDesignation(edit.designation) || '',
+      }),
     onSuccess: () => {
       toast.success('Employee updated');
       setEditId(null);
@@ -613,10 +618,26 @@ export function UsersPage() {
             <div>
               <Label>Designation</Label>
               <Input
+                list="designation-presets"
                 value={form.designation}
                 onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                placeholder="e.g. Content Lead"
+                placeholder="e.g. Content Lead or FOREX"
               />
+              <datalist id="designation-presets">
+                <option value="FOREX" />
+                <option value="MANAGER" />
+                <option value="DEVELOPER" />
+                <option value="Founder" />
+              </datalist>
+              <p className="mt-1 text-[11px] text-[var(--fg-muted)]">
+                Set <span className="font-semibold text-[var(--fg-secondary)]">FOREX</span> for
+                dollar-only (USD) finance transactions.
+              </p>
+              {isForexDesignation(form.designation) ? (
+                <p className="mt-1 text-[11px] font-medium text-teal-700">
+                  This user will record all transactions in USD only.
+                </p>
+              ) : null}
             </div>
             <div>
               <Label>Phone</Label>
@@ -796,7 +817,26 @@ export function UsersPage() {
           </div>
           <div>
             <Label>Designation</Label>
-            <Input value={edit.designation} onChange={(e) => setEdit({ ...edit, designation: e.target.value })} />
+            <Input
+              list="designation-presets-edit"
+              value={edit.designation}
+              onChange={(e) => setEdit({ ...edit, designation: e.target.value })}
+              placeholder="e.g. FOREX"
+            />
+            <datalist id="designation-presets-edit">
+              <option value="FOREX" />
+              <option value="MANAGER" />
+              <option value="DEVELOPER" />
+              <option value="Founder" />
+            </datalist>
+            <p className="mt-1 text-[11px] text-[var(--fg-muted)]">
+              <span className="font-semibold">FOREX</span> users get USD-only transactions.
+            </p>
+            {isForexDesignation(edit.designation) ? (
+              <p className="mt-1 text-[11px] font-medium text-teal-700">
+                USD-only finance mode will apply for this user.
+              </p>
+            ) : null}
           </div>
           <div>
             <Label>Phone</Label>

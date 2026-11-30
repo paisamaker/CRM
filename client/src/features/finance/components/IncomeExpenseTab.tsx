@@ -471,7 +471,8 @@ export function IncomeExpenseTab({ type }: Props) {
                       {/* Amount */}
                       <td className="!text-right font-bold text-sm">
                         <span className={isIncome ? 'text-emerald-400' : 'text-rose-400'}>
-                          {isIncome ? '+' : '-'}{formatCurrency(tx.amount)}
+                          {isIncome ? '+' : '-'}
+                          {formatCurrency(tx.amount, tx.currency || 'INR')}
                         </span>
                       </td>
 
@@ -534,8 +535,8 @@ export function IncomeExpenseTab({ type }: Props) {
                                       ? `Delete pending ${label.toLowerCase()}?`
                                       : `Delete ${label.toLowerCase()}?`,
                                     description: pendingLike
-                                      ? `This ${label.toLowerCase()} of ${formatCurrency(tx.amount)} will be withdrawn from the approvals queue.`
-                                      : `Delete this ${label.toLowerCase()} of ${formatCurrency(tx.amount)}? Bank balance will be reversed if posted.`,
+                                      ? `This ${label.toLowerCase()} of ${formatCurrency(tx.amount, tx.currency || 'INR')} will be withdrawn from the approvals queue.`
+                                      : `Delete this ${label.toLowerCase()} of ${formatCurrency(tx.amount, tx.currency || 'INR')}? Bank balance will be reversed if posted.`,
                                     detail: (
                                       <span>
                                         <span className="font-semibold text-slate-900">
@@ -652,10 +653,11 @@ export function IncomeExpenseTab({ type }: Props) {
                 {viewTransaction.type === 'revenue' ? 'Received Amount' : 'Paid Amount'}
               </div>
               <div className={`text-2xl font-black ${viewTransaction.type === 'revenue' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {formatCurrency(viewTransaction.amount)}
+                {formatCurrency(viewTransaction.amount, viewTransaction.currency || 'INR')}
               </div>
               <div className="text-[11px] text-[var(--fg-secondary)]">
-                Status: <span className="font-semibold capitalize">{viewTransaction.status}</span>
+                {String(viewTransaction.currency || 'INR').toUpperCase()} · Status:{' '}
+                <span className="font-semibold capitalize">{viewTransaction.status}</span>
               </div>
             </div>
 

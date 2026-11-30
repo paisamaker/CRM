@@ -19,6 +19,7 @@ import {
   parseDateKey,
   toDateKey,
 } from '../../utils/workCalendar.js';
+import { clearAttendanceOnline, markCheckedInOnline, markCheckedOutOffline } from '../../config/socket.js';
 
 const router = Router();
 router.use(authenticate);
@@ -94,6 +95,8 @@ router.post(
       after: { date, checkInAt: now },
       req,
     });
+
+    markCheckedInOnline(req.user!.id);
 
     res.status(201).json({ success: true, data: record });
   })
@@ -186,6 +189,8 @@ router.post(
       link: '/attendance',
       email: false,
     });
+
+    markCheckedOutOffline(req.user!.id);
 
     res.json({ success: true, data: record });
   })
@@ -775,6 +780,13 @@ router.patch(
       req,
     });
 
+    const uid = String(record.user);
+    if (record.checkInAt && !record.checkOutAt && record.status === 'checked_in') {
+      markCheckedInOnline(uid);
+    } else {
+      markCheckedOutOffline(uid);
+    }
+
     res.json({ success: true, data: record });
   })
 );
@@ -785,10 +797,19 @@ router.post(
   requireRoles('ceo'),
   asyncHandler(async (req, res) => {
     const date = String(req.body.date || companyDateKey());
+    const open = await Attendance.find({
+      date,
+      checkInAt: { $ne: null },
+      checkOutAt: null,
+      status: 'checked_in',
+    })
+      .select('user')
+      .lean();
     const result = await Attendance.updateMany(
       { date, checkInAt: { $ne: null }, checkOutAt: null, status: 'checked_in' },
       { status: 'missing_checkout' }
     );
+    clearAttendanceOnline(open.map((r) => String(r.user)));
     res.json({ success: true, data: { date, modified: result.modifiedCount } });
   })
 );

@@ -38,6 +38,9 @@ const PaymentRequestsPage = lazy(() =>
 const CreditPage = lazy(() =>
   import('@/features/finance/CreditPage').then((m) => ({ default: m.CreditPage }))
 );
+const ForexRequestsPage = lazy(() =>
+  import('@/features/finance/ForexRequestsPage').then((m) => ({ default: m.ForexRequestsPage }))
+);
 const ApprovalsPage = lazy(() => import('@/features/approvals/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })));
 const AnalyticsPage = lazy(() => import('@/features/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
 const AlertsPage = lazy(() => import('@/features/alerts/AlertsPage').then((m) => ({ default: m.AlertsPage })));
@@ -134,6 +137,9 @@ export default function App() {
                 <Route path="/leads" element={<LeadsPage />} />
                 <Route path="/finance/transactions" element={<TransactionsPage />} />
                 <Route path="/finance/payment-requests" element={<PaymentRequestsPage />} />
+                <Route element={<ProtectedRoute resource="forex_requests" />}>
+                  <Route path="/finance/forex" element={<ForexRequestsPage />} />
+                </Route>
                 <Route element={<ProtectedRoute roles={['ceo', 'manager']} />}>
                   <Route path="/finance/credit" element={<CreditPage />} />
                 </Route>

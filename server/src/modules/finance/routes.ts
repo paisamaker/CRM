@@ -35,6 +35,7 @@ import salaryRoutes from './salaryRoutes.js';
 import documentRoutes from './documentRoutes.js';
 import paymentRequestRoutes from './paymentRequestRoutes.js';
 import creditRoutes from './creditRoutes.js';
+import forexRoutes from './forexRoutes.js';
 import {
   startOfDay,
   endOfDay,
@@ -51,6 +52,7 @@ import {
 import { roundMoney, addMoney, subMoney } from '../../utils/money.js';
 import { adjustBankBalance, directionForTxType } from '../../utils/bankLedger.js';
 import { memoryCache } from '../../utils/cache.js';
+import { isForexDesignation } from '../../utils/forex.js';
 
 const router = Router();
 router.use(authenticate);
@@ -62,6 +64,7 @@ router.use('/salaries', salaryRoutes);
 router.use('/documents', documentRoutes);
 router.use('/payment-requests', paymentRequestRoutes);
 router.use('/credit', creditRoutes);
+router.use('/forex', forexRoutes);
 
 export function parseFlexibleDate(val: unknown): Date | null {
   if (!val) return null;
@@ -120,6 +123,23 @@ function getFinancePeriodRange(period?: string, from?: string, to?: string) {
     default:
       return { start: startOfMonth(now), end: endOfMonth(now) };
   }
+}
+
+/** FOREX designation users may only post USD; others default to INR. */
+async function resolveTransactionCurrency(userId: string, requested?: string | null) {
+  const user = await User.findById(userId).select('designation').lean();
+  if (isForexDesignation(user?.designation)) {
+    const code = String(requested || 'USD').trim().toUpperCase();
+    if (code && code !== 'USD') {
+      throw new AppError(
+        'FOREX designation users can only record transactions in USD',
+        400,
+        'FOREX_USD_ONLY'
+      );
+    }
+    return 'USD';
+  }
+  return String(requested || 'INR').trim().toUpperCase() || 'INR';
 }
 
 // ── Transactions Export (CSV) ─────────────────────────
@@ -359,13 +379,14 @@ router.post(
       .filter(Boolean)
       .join('\n') || undefined;
 
-    const { title: _title, submitForApproval: _submit, bankAccountId, ...txFields } = body;
+    const { title: _title, submitForApproval: _submit, bankAccountId, currency: _currency, ...txFields } = body;
     const cleanBank = (bankAccountId && typeof bankAccountId === 'string' && bankAccountId.trim() !== '') ? bankAccountId.trim() : undefined;
     const cleanClient = (body.client && typeof body.client === 'string' && body.client.trim() !== '') ? body.client.trim() : undefined;
     const cleanVendor = (body.vendor && typeof body.vendor === 'string' && body.vendor.trim() !== '') ? body.vendor.trim() : undefined;
     const cleanEmployee = (body.employee && typeof body.employee === 'string' && body.employee.trim() !== '') ? body.employee.trim() : undefined;
     const cleanProject = (body.project && typeof body.project === 'string' && body.project.trim() !== '') ? body.project.trim() : undefined;
     const cleanScannedDoc = (body.scannedDocument && typeof body.scannedDocument === 'string' && body.scannedDocument.trim() !== '') ? body.scannedDocument.trim() : undefined;
+    const currency = await resolveTransactionCurrency(req.user!.id, body.currency);
 
     const tx = await Transaction.create({
       ...txFields,
@@ -374,6 +395,7 @@ router.post(
       notes,
       amount: roundMoney(body.amount),
       taxAmount: body.taxAmount ? roundMoney(body.taxAmount) : 0,
+      currency,
       bankAccount: cleanBank,
       client: cleanClient,
       vendor: cleanVendor,
@@ -542,6 +564,7 @@ router.patch(
         category: z.string().optional().nullable(),
         amount: z.coerce.number().positive().optional().nullable(),
         taxAmount: z.coerce.number().min(0).optional().nullable(),
+        currency: z.string().optional().nullable(),
         date: flexibleDateSchemaOptional,
         status: z.enum(['draft', 'pending', 'approved', 'rejected', 'paid', 'cancelled']).optional().nullable(),
         notes: z.string().optional().nullable(),
@@ -567,6 +590,11 @@ router.patch(
     const existing = await Transaction.findById(req.params.id);
     if (!existing) throw new NotFoundError('Transaction not found');
     assertCanMutateTransaction(existing, req.user!, 'update');
+
+    // Keep FOREX users locked to USD even on edit
+    if (body.currency !== undefined || isForexDesignation((await User.findById(req.user!.id).select('designation').lean())?.designation)) {
+      body.currency = await resolveTransactionCurrency(req.user!.id, body.currency ?? existing.currency);
+    }
 
     // Approved/paid amounts cannot be silently changed — require CEO + reapproval path
     if (['approved', 'paid'].includes(existing.status)) {

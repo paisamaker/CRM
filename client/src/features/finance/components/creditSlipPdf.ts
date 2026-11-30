@@ -56,7 +56,8 @@ export type SlipPdfInput = {
 export function buildCreditSlipPdfBlob(input: SlipPdfInput): Blob {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
-  const marginX = 28;
+  const marginX = 24;
+  const tableW = pageW - marginX * 2;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
@@ -82,10 +83,9 @@ export function buildCreditSlipPdfBlob(input: SlipPdfInput): Blob {
   doc.setLineWidth(1.5);
   doc.line(marginX, 60, pageW - marginX, 60);
 
-  // Summary cards — full width, no clipping
   const cards = input.cards.slice(0, 4);
   const gap = 10;
-  const cardW = (pageW - marginX * 2 - gap * (cards.length - 1)) / Math.max(cards.length, 1);
+  const cardW = (tableW - gap * (cards.length - 1)) / Math.max(cards.length, 1);
   cards.forEach((card, i) => {
     const x = marginX + i * (cardW + gap);
     doc.setFillColor(248, 250, 252);
@@ -97,7 +97,6 @@ export function buildCreditSlipPdfBlob(input: SlipPdfInput): Blob {
     doc.text(card.label.toUpperCase(), x + 12, 88);
     doc.setFontSize(12);
     doc.setTextColor(15, 23, 42);
-    // Avoid maxWidth clipping — shrink font if needed
     const value = card.value;
     let size = 12;
     while (size > 8 && doc.getTextWidth(value) > cardW - 24) {
@@ -116,13 +115,26 @@ export function buildCreditSlipPdfBlob(input: SlipPdfInput): Blob {
       ENTRY_TYPE_LABELS[e.type] || e.type,
       e.paymentMethod || '-',
       e.reference || '-',
-      (e.note || '-').slice(0, 40),
+      (e.note || '-').slice(0, 28),
       kind === 'credit' ? pdfMoney(e.amount) : '-',
       kind === 'repayment' ? pdfMoney(e.amount) : '-',
       pdfMoney(e.balanceAfter),
-      createdBy,
+      createdBy.slice(0, 16),
     ];
   });
+
+  // Widths must sum exactly to tableW so columns stay locked & straight
+  //                    #   Date Type Meth Ref  Note Cred Repy Bal  By
+  const colWidths = [26, 68, 72, 68, 48, 90, 82, 82, 90, 70];
+  const widthSum = colWidths.reduce((a, b) => a + b, 0);
+  const scale = tableW / widthSum;
+  const widths = colWidths.map((w) => Math.floor(w * scale * 100) / 100);
+  // Absorb rounding remainder into Note column
+  const used = widths.reduce((a, b) => a + b, 0);
+  widths[5] = Math.round((widths[5] + (tableW - used)) * 100) / 100;
+
+  const moneyCols = new Set([6, 7, 8]);
+  const centerCols = new Set([0]);
 
   autoTable(doc, {
     startY: 138,
@@ -130,35 +142,50 @@ export function buildCreditSlipPdfBlob(input: SlipPdfInput): Blob {
     body: rows.length
       ? rows
       : [['-', '-', 'No transactions', '-', '-', '-', '-', '-', '-', '-']],
+    tableWidth: tableW,
+    margin: { left: marginX, right: marginX },
     styles: {
       font: 'helvetica',
-      fontSize: 8,
-      cellPadding: { top: 4, right: 4, bottom: 4, left: 4 },
-      overflow: 'linebreak',
+      fontSize: 7.5,
+      cellPadding: { top: 5, right: 3, bottom: 5, left: 3 },
+      overflow: 'ellipsize',
       valign: 'middle',
       textColor: [15, 23, 42],
+      lineColor: [226, 232, 240],
+      lineWidth: 0.3,
+      minCellHeight: 16,
     },
     headStyles: {
       fillColor: [241, 245, 249],
       textColor: [71, 85, 105],
       fontStyle: 'bold',
-      fontSize: 7.5,
+      fontSize: 7,
+      cellPadding: { top: 5, right: 3, bottom: 5, left: 3 },
     },
-    // Fixed widths so money columns never clip
+    alternateRowStyles: { fillColor: [252, 252, 253] },
     columnStyles: {
-      0: { cellWidth: 28 },
-      1: { cellWidth: 72 },
-      2: { cellWidth: 78 },
-      3: { cellWidth: 70 },
-      4: { cellWidth: 55 },
-      5: { cellWidth: 95 },
-      6: { cellWidth: 78, halign: 'right', fontStyle: 'bold' },
-      7: { cellWidth: 78, halign: 'right', fontStyle: 'bold' },
-      8: { cellWidth: 88, halign: 'right', fontStyle: 'bold' },
-      9: { cellWidth: 70 },
+      0: { cellWidth: widths[0] },
+      1: { cellWidth: widths[1] },
+      2: { cellWidth: widths[2] },
+      3: { cellWidth: widths[3] },
+      4: { cellWidth: widths[4] },
+      5: { cellWidth: widths[5] },
+      6: { cellWidth: widths[6], fontStyle: 'bold' },
+      7: { cellWidth: widths[7], fontStyle: 'bold' },
+      8: { cellWidth: widths[8], fontStyle: 'bold' },
+      9: { cellWidth: widths[9] },
     },
-    margin: { left: marginX, right: marginX },
-    tableWidth: pageW - marginX * 2,
+    // Force header + body to share the same horizontal alignment per column
+    didParseCell: (data) => {
+      const i = data.column.index;
+      if (moneyCols.has(i)) {
+        data.cell.styles.halign = 'right';
+      } else if (centerCols.has(i)) {
+        data.cell.styles.halign = 'center';
+      } else {
+        data.cell.styles.halign = 'left';
+      }
+    },
   });
 
   const finalY =
@@ -170,7 +197,7 @@ export function buildCreditSlipPdfBlob(input: SlipPdfInput): Blob {
     `This statement lists every credit and repayment for ${input.partyName} only. Status: ${input.status || '-'}. Total transactions: ${input.entries.length}.`,
     marginX,
     finalY + 20,
-    { maxWidth: pageW - marginX * 2 }
+    { maxWidth: tableW }
   );
   doc.text('STAR MEDIA CRM - Credit ledger', marginX, finalY + 34);
 

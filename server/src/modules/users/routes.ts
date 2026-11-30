@@ -10,6 +10,7 @@ import { ROLES } from '../../config/permissions.js';
 import { hashPassword, validatePassword } from '../../utils/password.js';
 import { randomToken } from '../../utils/tokens.js';
 import { getSettings } from '../../models/Settings.js';
+import { normalizeDesignation } from '../../utils/forex.js';
 
 const router = Router();
 router.use(authenticate);
@@ -61,7 +62,13 @@ router.patch(
       .parse(req.body);
     const before = await User.findById(req.params.id).lean();
     if (!before) throw new NotFoundError('User not found');
-    const user = await User.findByIdAndUpdate(req.params.id, body, { new: true });
+    const patch = {
+      ...body,
+      ...(body.designation !== undefined
+        ? { designation: normalizeDesignation(body.designation) }
+        : {}),
+    };
+    const user = await User.findByIdAndUpdate(req.params.id, patch, { new: true });
     await writeAudit({
       actor: req.user!.id,
       action: 'update',

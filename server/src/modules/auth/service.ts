@@ -25,6 +25,7 @@ import { differenceInDays } from 'date-fns';
 import { AppError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../utils/AppError.js';
 import { writeAudit } from '../../utils/audit.js';
 import { sendEmail } from '../../utils/mailer.js';
+import { normalizeDesignation } from '../../utils/forex.js';
 
 const googleClient = env.GOOGLE_CLIENT_ID ? new OAuth2Client(env.GOOGLE_CLIENT_ID) : null;
 
@@ -91,7 +92,7 @@ export async function updateProfile(
 
   if (input.name !== undefined) user.name = input.name.trim();
   if (input.phone !== undefined) user.phone = input.phone.trim() || undefined;
-  if (input.designation !== undefined) user.designation = input.designation.trim() || undefined;
+  if (input.designation !== undefined) user.designation = normalizeDesignation(input.designation);
   if (input.department !== undefined && input.department.trim()) {
     user.department = input.department.trim();
   }
@@ -435,7 +436,7 @@ export async function inviteUser(opts: {
     department: opts.department || 'General',
     // Keep empty when admin leaves phone blank — never invent a number
     phone: opts.phone?.trim() || undefined,
-    designation: opts.designation,
+    designation: normalizeDesignation(opts.designation),
     joiningDate: opts.joiningDate,
     manager: opts.manager || undefined,
     employeeId,

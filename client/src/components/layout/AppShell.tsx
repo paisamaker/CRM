@@ -26,6 +26,7 @@ const titles: Record<string, string> = {
   '/finance': 'Finance Overview',
   '/finance/transactions': 'Transactions',
   '/finance/payment-requests': 'Payment Requests',
+  '/finance/forex': 'Forex Dollars',
   '/finance/credit': 'Credit & Loans',
   '/finance/invoices': 'Bills',
   '/finance/payroll': 'Salary & Payroll',

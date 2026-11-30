@@ -20,6 +20,7 @@ const links: Array<{
   { label: 'Finance Overview', to: '/finance', resource: 'finance_overview' },
   { label: 'Transactions', to: '/finance/transactions' },
   { label: 'Payment Requests', to: '/finance/payment-requests' },
+  { label: 'Forex Dollars', to: '/finance/forex', resource: 'forex_requests' },
   { label: 'Credit & Loans', to: '/finance/credit', roles: ['ceo', 'manager'] },
   { label: 'Bills', to: '/finance/invoices', resource: 'invoices' },
   { label: 'Salary & Payroll', to: '/finance/payroll', resource: 'payroll' },
