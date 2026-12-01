@@ -60,6 +60,9 @@ const MeetingRoomPage = lazy(() =>
 const LeavesPage = lazy(() =>
   import('@/features/leaves/LeavesPage').then((m) => ({ default: m.LeavesPage }))
 );
+const DownloadAppPage = lazy(() =>
+  import('@/features/download/DownloadAppPage').then((m) => ({ default: m.DownloadAppPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -175,6 +178,7 @@ export default function App() {
                 <Route element={<ProtectedRoute resource="users" />}>
                   <Route path="/users" element={<UsersPage />} />
                 </Route>
+                <Route path="/download-app" element={<DownloadAppPage />} />
                 {/* Profile settings available to every signed-in role; company tabs stay CEO-only in the page */}
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route element={<ProtectedRoute resource="audit" />}>

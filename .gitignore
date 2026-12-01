@@ -97,3 +97,6 @@ client/android/captures/
 *.apk
 *.aab
 *.ap_
+# Allow the downloadable CRM Android build in the web public folder
+!client/public/apk/
+!client/public/apk/**/*.apk

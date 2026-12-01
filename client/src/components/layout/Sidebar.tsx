@@ -28,6 +28,7 @@ import {
   Plane,
   X,
   LogOut,
+  Smartphone,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
@@ -119,6 +120,7 @@ const sections: NavSection[] = [
     label: 'ADMINISTRATION',
     items: [
       { to: '/users', label: 'Team & Roles', icon: Users, roles: ['ceo'], resource: 'users' },
+      { to: '/download-app', label: 'Download App', icon: Smartphone, roles: ['ceo', 'manager', 'finance', 'employee'] },
       { to: '/settings', label: 'Settings', icon: Settings, roles: ['ceo', 'manager', 'finance', 'employee'] },
       { to: '/audit', label: 'Audit Log', icon: ClipboardList, roles: ['ceo'], resource: 'audit' },
       { to: '/security', label: 'Security & MFA', icon: ShieldCheck, roles: ['ceo', 'manager', 'finance', 'employee'] },

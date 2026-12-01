@@ -17,6 +17,8 @@ import { api, getErrorMessage } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import { Button } from '@/components/ui/Button';
 import { Input, Label } from '@/components/ui/Input';
+import { InstallApkPrompt } from '@/components/apk/InstallApkPrompt';
+import { startApkDownload } from '@/lib/apk';
 
 const schema = z.object({
   email: z.string().email('Please enter a valid work email'),
@@ -293,12 +295,20 @@ export function LoginPage() {
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
               <span>Encrypted connection &middot; Star Media Security</span>
             </p>
+            <button
+              type="button"
+              onClick={() => startApkDownload()}
+              className="mt-3 text-[11px] font-semibold text-rose-700 hover:underline"
+            >
+              Download Android app (APK)
+            </button>
             <p className="mt-2 text-[11px] text-slate-400">
               &copy; {new Date().getFullYear()} Star Media. All rights reserved.
             </p>
           </div>
         </div>
       </div>
+      <InstallApkPrompt delayMs={600} />
     </div>
   );
 }

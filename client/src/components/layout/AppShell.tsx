@@ -2,6 +2,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { CommandPalette } from './CommandPalette';
+import { InstallApkPrompt } from '@/components/apk/InstallApkPrompt';
 import { useUIStore } from '@/stores/ui';
 import { cn } from '@/lib/utils';
 import { useEffect } from 'react';
@@ -32,6 +33,7 @@ const titles: Record<string, string> = {
   '/finance/payroll': 'Salary & Payroll',
   '/approvals': 'Approvals',
   '/users': 'Users',
+  '/download-app': 'Download App',
   '/settings': 'Settings',
   '/audit': 'Audit Log',
   '/security': 'Security',
@@ -118,6 +120,7 @@ export function AppShell() {
         </main>
       </div>
       <CommandPalette />
+      <InstallApkPrompt />
     </div>
   );
 }
