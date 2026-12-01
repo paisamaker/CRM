@@ -111,6 +111,8 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
     queryFn: async () =>
       (await api.get(`/finance/forex/${id}`)).data.data as ForexRequestItem,
     enabled: !!id,
+    refetchOnMount: 'always',
+    staleTime: 0,
   });
 
   const assignedToMe = !!item && refId(item.assignedTo) === user?.id;
@@ -128,6 +130,21 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
     return { requested, approved, pending, due, available };
   }, [item]);
 
+  const pendingTransfers = useMemo(
+    () => (item?.transfers || []).filter((t) => t.status === 'pending_approval'),
+    [item]
+  );
+  const sortedTransfers = useMemo(() => {
+    const list = [...(item?.transfers || [])];
+    const rank = (s: string) =>
+      s === 'pending_approval' ? 0 : s === 'approved' ? 1 : 2;
+    return list.sort((a, b) => {
+      const byStatus = rank(a.status) - rank(b.status);
+      if (byStatus !== 0) return byStatus;
+      return new Date(b.transferDate || 0).getTime() - new Date(a.transferDate || 0).getTime();
+    });
+  }, [item]);
+
   const canForexDecide =
     isForexStaff &&
     assignedToMe &&
@@ -140,6 +157,7 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
     ['FOREX_APPROVED', 'PARTIALLY_PAID', 'AWAITING_CEO_APPROVAL'].includes(item.status) &&
     money.available > 0;
   const canProvideInfo = isCeoOrManager && item?.status === 'INFO_REQUESTED';
+  const canReviewTransfers = isCeoOrManager && pendingTransfers.length > 0;
 
   // Auto-fill next transfer with remaining due (minus pending)
   useEffect(() => {
@@ -387,6 +405,156 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
               />
             </div>
           </div>
+
+          {canReviewTransfers ? (
+            <Panel
+              title="Pending payment approvals"
+              hint={`${pendingTransfers.length} USD transfer${pendingTransfers.length > 1 ? 's' : ''} waiting for CEO/Manager`}
+              icon={CheckCircle2}
+              className="border-amber-300 ring-1 ring-amber-200"
+            >
+              <div className="space-y-3">
+                {pendingTransfers.map((t) => (
+                  <div
+                    key={t._id || `${t.usdAmountSent}-${t.submittedAt}`}
+                    className="rounded-xl border border-amber-200 bg-amber-50/60 p-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="text-base font-bold tabular-nums text-amber-950">
+                          {formatCurrency(t.usdAmountSent, 'USD')}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-amber-900/80">
+                          Submitted {formatDate(t.submittedAt || t.transferDate)} · Ref:{' '}
+                          {t.transactionReference || '—'}
+                        </div>
+                        {t.comments ? (
+                          <p className="mt-1 text-[11px] text-amber-900/70">{t.comments}</p>
+                        ) : null}
+                      </div>
+                      <Badge tone="warning">pending approval</Badge>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <FileLink file={t.dollarPaymentScreenshot} />
+                      <FileLink file={t.bankTransferReceipt} />
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-amber-200 pt-2">
+                      <Button
+                        size="sm"
+                        disabled={transferDecisionMut.isPending || !t._id}
+                        onClick={() =>
+                          transferDecisionMut.mutate({
+                            transferId: String(t._id),
+                            decision: 'approve',
+                          })
+                        }
+                      >
+                        <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                        Approve payment
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={transferDecisionMut.isPending || !t._id}
+                        onClick={() => {
+                          const note = window.prompt('Rejection note') || '';
+                          if (!note.trim()) return;
+                          transferDecisionMut.mutate({
+                            transferId: String(t._id),
+                            decision: 'reject',
+                            note,
+                          });
+                        }}
+                      >
+                        <XCircle className="mr-1 h-3.5 w-3.5" />
+                        Reject
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          ) : null}
+
+          <Panel title="Transfers" hint="All USD payments under this request (pending first)" icon={DollarSign}>
+            {sortedTransfers.length === 0 ? (
+              <p className="text-xs text-[var(--fg-muted)]">No USD transfers yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {sortedTransfers.map((t) => (
+                  <div
+                    key={t._id || `${t.usdAmountSent}-${t.transferDate}-${t.status}`}
+                    className={cn(
+                      'rounded-xl border bg-[var(--bg)] p-3 text-xs',
+                      t.status === 'pending_approval'
+                        ? 'border-amber-300 bg-amber-50/40'
+                        : 'border-[var(--border)]'
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-semibold text-sm">
+                        {formatCurrency(t.usdAmountSent, 'USD')}
+                        <span className="ml-2 font-normal text-[var(--fg-muted)]">
+                          {formatDate(t.transferDate)}
+                        </span>
+                      </div>
+                      <Badge
+                        tone={
+                          t.status === 'approved'
+                            ? 'success'
+                            : t.status === 'rejected'
+                              ? 'danger'
+                              : 'warning'
+                        }
+                      >
+                        {t.status.replace(/_/g, ' ')}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 text-[var(--fg-muted)]">
+                      Ref: {t.transactionReference || '—'} · Charges:{' '}
+                      {t.forexCharges != null ? formatCurrency(t.forexCharges, 'USD') : '—'}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <FileLink file={t.dollarPaymentScreenshot} />
+                      <FileLink file={t.bankTransferReceipt} />
+                    </div>
+                    {isCeoOrManager && t.status === 'pending_approval' ? (
+                      <div className="mt-2 flex gap-2 border-t border-[var(--border)] pt-2">
+                        <Button
+                          size="sm"
+                          disabled={transferDecisionMut.isPending || !t._id}
+                          onClick={() =>
+                            transferDecisionMut.mutate({
+                              transferId: String(t._id),
+                              decision: 'approve',
+                            })
+                          }
+                        >
+                          Approve payment
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={transferDecisionMut.isPending || !t._id}
+                          onClick={() => {
+                            const note = window.prompt('Rejection note') || '';
+                            if (!note.trim()) return;
+                            transferDecisionMut.mutate({
+                              transferId: String(t._id),
+                              decision: 'reject',
+                              note,
+                            });
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
 
           <Panel title="Request details" hint="Amounts, provider, and purpose" icon={FileText}>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -700,81 +868,6 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
               </div>
             </Panel>
           ) : null}
-
-          <Panel title="Transfers" hint="Partial USD payments under this request" icon={DollarSign}>
-            {(item.transfers || []).length === 0 ? (
-              <p className="text-xs text-[var(--fg-muted)]">No USD transfers yet.</p>
-            ) : (
-              <div className="space-y-2">
-                {item.transfers!.map((t) => (
-                  <div
-                    key={t._id}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-semibold text-sm">
-                        {formatCurrency(t.usdAmountSent, 'USD')}
-                        <span className="ml-2 font-normal text-[var(--fg-muted)]">
-                          {formatDate(t.transferDate)}
-                        </span>
-                      </div>
-                      <Badge
-                        tone={
-                          t.status === 'approved'
-                            ? 'success'
-                            : t.status === 'rejected'
-                              ? 'danger'
-                              : 'warning'
-                        }
-                      >
-                        {t.status.replace('_', ' ')}
-                      </Badge>
-                    </div>
-                    <div className="mt-1 text-[var(--fg-muted)]">
-                      Ref: {t.transactionReference || '—'} · Charges:{' '}
-                      {t.forexCharges != null ? formatCurrency(t.forexCharges, 'USD') : '—'}
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <FileLink file={t.dollarPaymentScreenshot} />
-                      <FileLink file={t.bankTransferReceipt} />
-                    </div>
-                    {isCeoOrManager && t.status === 'pending_approval' ? (
-                      <div className="mt-2 flex gap-2 border-t border-[var(--border)] pt-2">
-                        <Button
-                          size="sm"
-                          disabled={transferDecisionMut.isPending}
-                          onClick={() =>
-                            transferDecisionMut.mutate({
-                              transferId: t._id,
-                              decision: 'approve',
-                            })
-                          }
-                        >
-                          Approve payment
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={transferDecisionMut.isPending}
-                          onClick={() => {
-                            const note = window.prompt('Rejection note') || '';
-                            if (!note.trim()) return;
-                            transferDecisionMut.mutate({
-                              transferId: t._id,
-                              decision: 'reject',
-                              note,
-                            });
-                          }}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
 
           <Panel title="Comments" hint="Discussion on this request" icon={MessageSquare}>
             <div className="mb-3 max-h-44 space-y-2 overflow-y-auto">

@@ -64,6 +64,10 @@ function TransactionRow({
               {item.transactionId}
             </span>
             <Badge tone={forexStatusTone(item.status)}>{forexStatusLabel(item.status)}</Badge>
+            {item.status === 'AWAITING_CEO_APPROVAL' ||
+            (item.transfers || []).some((t) => t.status === 'pending_approval') ? (
+              <Badge tone="warning">Payment approval</Badge>
+            ) : null}
           </div>
           <div
             className={cn(

@@ -135,8 +135,12 @@ router.get(
 
     const forexBadgePromise = (async () => {
       if (role === 'ceo' || role === 'manager') {
+        // Count info requests OR any request with a pending USD transfer (1st or later partial)
         return ForexRequest.countDocuments({
-          status: { $in: ['INFO_REQUESTED', 'AWAITING_CEO_APPROVAL'] },
+          $or: [
+            { status: { $in: ['INFO_REQUESTED', 'AWAITING_CEO_APPROVAL'] } },
+            { 'transfers.status': 'pending_approval' },
+          ],
         });
       }
       const me = await User.findById(userId).select('designation').lean();

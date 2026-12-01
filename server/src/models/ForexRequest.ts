@@ -221,18 +221,17 @@ export function recomputeForexTotals(doc: IForexRequest) {
   const terminal = ['FOREX_REJECTED', 'CANCELLED'].includes(doc.status);
   if (terminal) return;
 
-  if (['PENDING_FOREX_APPROVAL', 'INFO_REQUESTED'].includes(doc.status)) return;
+  // Early request-review states stay put unless a USD transfer is already pending CEO approval
+  if (['PENDING_FOREX_APPROVAL', 'INFO_REQUESTED'].includes(doc.status) && !hasPending) return;
 
-  if (doc.remainingUsd <= 0 && approved > 0 && !hasPending) {
-    doc.status = 'COMPLETED';
-  } else if (hasPending) {
-    // Partial send awaiting approval — still due if approved+pending < requested
+  if (hasPending) {
+    // Any pending transfer (1st, 2nd, …) must surface as awaiting CEO/Manager approval
     doc.status = 'AWAITING_CEO_APPROVAL';
+  } else if (doc.remainingUsd <= 0 && approved > 0) {
+    doc.status = 'COMPLETED';
   } else if (approved > 0 && doc.remainingUsd > 0) {
     doc.status = 'PARTIALLY_PAID';
-  } else if (approved > 0 && doc.remainingUsd <= 0) {
-    doc.status = 'COMPLETED';
-  } else if (doc.status !== 'FOREX_APPROVED') {
+  } else if (doc.status !== 'FOREX_APPROVED' && approved <= 0) {
     doc.status = 'FOREX_APPROVED';
   }
 }

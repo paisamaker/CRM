@@ -538,6 +538,21 @@ router.get(
     const doc = await ForexRequest.findById(paramId(req.params.id));
     if (!doc) throw new NotFoundError('Forex request not found');
     await assertCanAccess(doc, req.user!.id, req.user!.role);
+
+    // Heal stuck PARTIALLY_PAID (etc.) when a transfer is still pending CEO approval
+    const prevStatus = doc.status;
+    const prevSent = doc.totalUsdSent;
+    const prevDue = doc.remainingUsd;
+    recomputeForexTotals(doc);
+    if (
+      doc.status !== prevStatus ||
+      doc.totalUsdSent !== prevSent ||
+      doc.remainingUsd !== prevDue
+    ) {
+      doc.markModified('transfers');
+      await doc.save();
+    }
+
     res.json({ success: true, data: await populateForex(doc) });
   })
 );
@@ -1050,6 +1065,9 @@ router.post(
     });
 
     recomputeForexTotals(doc);
+    // Force status so 2nd/3rd partial payments always show in CEO approval queue
+    doc.status = 'AWAITING_CEO_APPROVAL';
+    doc.markModified('transfers');
     pushHistory(doc, 'transfer_submitted', req.user!.id, `$${amount} transfer submitted`);
     await doc.save();
 
@@ -1107,6 +1125,7 @@ router.post(
     transfer.reviewNote = body.note || undefined;
 
     recomputeForexTotals(doc);
+    doc.markModified('transfers');
     pushHistory(
       doc,
       body.decision === 'approve' ? 'transfer_approved' : 'transfer_rejected',
