@@ -407,76 +407,23 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
           </div>
 
           {canReviewTransfers ? (
-            <Panel
-              title="Pending payment approvals"
-              hint={`${pendingTransfers.length} USD transfer${pendingTransfers.length > 1 ? 's' : ''} waiting for CEO/Manager`}
-              icon={CheckCircle2}
-              className="border-amber-300 ring-1 ring-amber-200"
-            >
-              <div className="space-y-3">
-                {pendingTransfers.map((t) => (
-                  <div
-                    key={t._id || `${t.usdAmountSent}-${t.submittedAt}`}
-                    className="rounded-xl border border-amber-200 bg-amber-50/60 p-3"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="text-base font-bold tabular-nums text-amber-950">
-                          {formatCurrency(t.usdAmountSent, 'USD')}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-amber-900/80">
-                          Submitted {formatDate(t.submittedAt || t.transferDate)} · Ref:{' '}
-                          {t.transactionReference || '—'}
-                        </div>
-                        {t.comments ? (
-                          <p className="mt-1 text-[11px] text-amber-900/70">{t.comments}</p>
-                        ) : null}
-                      </div>
-                      <Badge tone="warning">pending approval</Badge>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <FileLink file={t.dollarPaymentScreenshot} />
-                      <FileLink file={t.bankTransferReceipt} />
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2 border-t border-amber-200 pt-2">
-                      <Button
-                        size="sm"
-                        disabled={transferDecisionMut.isPending || !t._id}
-                        onClick={() =>
-                          transferDecisionMut.mutate({
-                            transferId: String(t._id),
-                            decision: 'approve',
-                          })
-                        }
-                      >
-                        <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                        Approve payment
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={transferDecisionMut.isPending || !t._id}
-                        onClick={() => {
-                          const note = window.prompt('Rejection note') || '';
-                          if (!note.trim()) return;
-                          transferDecisionMut.mutate({
-                            transferId: String(t._id),
-                            decision: 'reject',
-                            note,
-                          });
-                        }}
-                      >
-                        <XCircle className="mr-1 h-3.5 w-3.5" />
-                        Reject
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+              <div className="font-semibold">
+                {pendingTransfers.length} payment
+                {pendingTransfers.length > 1 ? 's' : ''} awaiting approval ·{' '}
+                {formatCurrency(money.pending, 'USD')}
               </div>
-            </Panel>
+              <p className="mt-0.5 text-amber-900/80">
+                Review below in Transfers — approve or reject each pending USD payment.
+              </p>
+            </div>
           ) : null}
 
-          <Panel title="Transfers" hint="All USD payments under this request (pending first)" icon={DollarSign}>
+          <Panel
+            title="All transfers"
+            hint={`${sortedTransfers.length} payment${sortedTransfers.length === 1 ? '' : 's'} · pending first, then approved history`}
+            icon={DollarSign}
+          >
             {sortedTransfers.length === 0 ? (
               <p className="text-xs text-[var(--fg-muted)]">No USD transfers yet.</p>
             ) : (
@@ -488,7 +435,9 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
                       'rounded-xl border bg-[var(--bg)] p-3 text-xs',
                       t.status === 'pending_approval'
                         ? 'border-amber-300 bg-amber-50/40'
-                        : 'border-[var(--border)]'
+                        : t.status === 'approved'
+                          ? 'border-emerald-200 bg-emerald-50/30'
+                          : 'border-[var(--border)]'
                     )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -513,13 +462,17 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
                     <div className="mt-1 text-[var(--fg-muted)]">
                       Ref: {t.transactionReference || '—'} · Charges:{' '}
                       {t.forexCharges != null ? formatCurrency(t.forexCharges, 'USD') : '—'}
+                      {t.reviewedAt ? ` · Reviewed ${formatDate(t.reviewedAt)}` : ''}
                     </div>
+                    {t.comments ? (
+                      <p className="mt-1 text-[var(--fg-secondary)]">{t.comments}</p>
+                    ) : null}
                     <div className="mt-2 flex flex-wrap gap-2">
                       <FileLink file={t.dollarPaymentScreenshot} />
                       <FileLink file={t.bankTransferReceipt} />
                     </div>
                     {isCeoOrManager && t.status === 'pending_approval' ? (
-                      <div className="mt-2 flex gap-2 border-t border-[var(--border)] pt-2">
+                      <div className="mt-2 flex gap-2 border-t border-amber-200 pt-2">
                         <Button
                           size="sm"
                           disabled={transferDecisionMut.isPending || !t._id}
@@ -530,6 +483,7 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
                             })
                           }
                         >
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
                           Approve payment
                         </Button>
                         <Button
@@ -546,6 +500,7 @@ export function ForexRequestDetailModal({ id, onClose }: Props) {
                             });
                           }}
                         >
+                          <XCircle className="mr-1 h-3.5 w-3.5" />
                           Reject
                         </Button>
                       </div>
