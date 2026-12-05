@@ -98,17 +98,51 @@ export const flexibleDateSchemaOptional = z.preprocess((val) => {
   return d || undefined;
 }, z.date().optional().nullable());
 
+/** Parse YYYY-MM-DD as a UTC calendar day (avoids local TZ shifting date-only strings). */
+function utcDayStart(isoDate: string) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
+}
+function utcDayEnd(isoDate: string) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 23, 59, 59, 999));
+}
+
+/** Inclusive UTC bounds for a calendar month YYYY-MM (matches date-only tx timestamps). */
+function utcMonthBounds(yyyyMm: string) {
+  const [y, m] = yyyyMm.split('-').map(Number);
+  return {
+    start: new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0)),
+    end: new Date(Date.UTC(y, m, 0, 23, 59, 59, 999)),
+  };
+}
+
 function parseRange(from?: string, to?: string) {
-  const end = to ? endOfDay(new Date(to)) : endOfDay(new Date());
-  const start = from ? startOfDay(new Date(from)) : startOfMonth(subMonths(end, 11));
+  const end = to && /^\d{4}-\d{2}-\d{2}$/.test(to) ? utcDayEnd(to) : endOfDay(new Date());
+  const start =
+    from && /^\d{4}-\d{2}-\d{2}$/.test(from)
+      ? utcDayStart(from)
+      : startOfMonth(subMonths(end, 11));
   return { start, end };
 }
 
-function getFinancePeriodRange(period?: string, from?: string, to?: string) {
+function getFinancePeriodRange(
+  period?: string,
+  from?: string,
+  to?: string,
+  month?: string
+) {
   const now = new Date();
+  // Explicit calendar month: YYYY-MM (takes priority for month picker)
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    return utcMonthBounds(month);
+  }
   if (from || to) {
-    const end = to ? endOfDay(new Date(to)) : endOfDay(now);
-    const start = from ? startOfDay(new Date(from)) : startOfDay(subMonths(end, 1));
+    const end = to && /^\d{4}-\d{2}-\d{2}$/.test(to) ? utcDayEnd(to) : endOfDay(now);
+    const start =
+      from && /^\d{4}-\d{2}-\d{2}$/.test(from)
+        ? utcDayStart(from)
+        : startOfDay(subMonths(end, 1));
     return { start, end };
   }
   switch (period) {
@@ -117,7 +151,12 @@ function getFinancePeriodRange(period?: string, from?: string, to?: string) {
     case 'this_week':
       return { start: startOfWeek(now, { weekStartsOn: 1 }), end: endOfWeek(now, { weekStartsOn: 1 }) };
     case 'this_month':
-      return { start: startOfMonth(now), end: endOfMonth(now) };
+    case 'select_month': {
+      // Fall back to the current local calendar month when month= is omitted
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      return utcMonthBounds(`${y}-${m}`);
+    }
     case 'this_year':
       return { start: startOfYear(now), end: endOfYear(now) };
     default:
@@ -1923,17 +1962,16 @@ router.get(
   authorize('finance_overview', 'read'),
   asyncHandler(async (req, res) => {
     const period = String(req.query.period || 'this_month');
-    const cacheKey = `finance_dashboard_${period}_${req.query.from || ''}_${req.query.to || ''}`;
+    const month = String(req.query.month || '').trim();
+    const fromQ = req.query.from ? String(req.query.from) : undefined;
+    const toQ = req.query.to ? String(req.query.to) : undefined;
+    const cacheKey = `finance_dashboard_${period}_${month}_${fromQ || ''}_${toQ || ''}`;
     const cached = memoryCache.get(cacheKey);
     if (cached) {
       return res.json({ success: true, data: cached });
     }
 
-    const { start, end } = getFinancePeriodRange(
-      period,
-      req.query.from ? String(req.query.from) : undefined,
-      req.query.to ? String(req.query.to) : undefined
-    );
+    const { start, end } = getFinancePeriodRange(period, fromQ, toQ, month || undefined);
 
     // 1. In-period Income (approved/paid revenue transactions)
     const incomeAgg = await Transaction.aggregate([
@@ -2028,8 +2066,11 @@ router.get(
       ]),
     ]);
 
-    // 8. Recent Activity
-    const recentTransactions = await Transaction.find({ status: { $in: ['approved', 'paid'] } })
+    // 8. Recent Activity (same period as the cards)
+    const recentTransactions = await Transaction.find({
+      status: { $in: ['approved', 'paid'] },
+      date: { $gte: start, $lte: end },
+    })
       .sort({ date: -1, createdAt: -1 })
       .limit(8)
       .populate('client', 'name company')
@@ -2065,10 +2106,18 @@ router.get(
         recentTransactions,
       };
 
-      memoryCache.set(cacheKey, summaryPayload, 20);
+      // Short TTL for current/selected month so live ledger stays near real-time
+      const ttlSeconds =
+        period === 'this_month' || period === 'select_month' || Boolean(month) ? 5 : 20;
+      memoryCache.set(cacheKey, summaryPayload, ttlSeconds);
       res.json({
         success: true,
-        data: summaryPayload,
+        data: {
+          ...summaryPayload,
+          period,
+          month: month || null,
+          range: { start, end },
+        },
       });
     }
   )
@@ -2080,10 +2129,12 @@ router.get(
   authorize('finance_overview', 'read'),
   asyncHandler(async (req, res) => {
     const period = String(req.query.period || 'this_year');
+    const month = String(req.query.month || '').trim();
     const { start, end } = getFinancePeriodRange(
       period,
       req.query.from ? String(req.query.from) : undefined,
-      req.query.to ? String(req.query.to) : undefined
+      req.query.to ? String(req.query.to) : undefined,
+      month || undefined
     );
 
     // 1. Monthly Trends

@@ -1,4 +1,5 @@
 import { Outlet, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { CommandPalette } from './CommandPalette';
@@ -9,6 +10,10 @@ import { useEffect } from 'react';
 import { connectSocket, disconnectSocket } from '@/lib/socket';
 import { useAuthStore } from '@/stores/auth';
 import { api } from '@/lib/api';
+import {
+  financeDashCacheParts,
+  writeFinanceDashCache,
+} from '@/features/finance/financeCache';
 
 const titles: Record<string, string> = {
   '/dashboard': 'Dashboard',
@@ -42,8 +47,10 @@ const titles: Record<string, string> = {
 export function AppShell() {
   const collapsed = useUIStore((s) => s.sidebarCollapsed);
   const accessToken = useAuthStore((s) => s.accessToken);
+  const can = useAuthStore((s) => s.can);
   const setPermissions = useAuthStore((s) => s.setPermissions);
   const location = useLocation();
+  const qc = useQueryClient();
 
   useEffect(() => {
     if (!accessToken) return;
@@ -59,6 +66,53 @@ export function AppShell() {
     if (accessToken) connectSocket();
     return () => disconnectSocket();
   }, [accessToken]);
+
+  // Predata: warm finance overview cache while user is in the app
+  useEffect(() => {
+    if (!accessToken) return;
+    if (!can('finance_overview', 'read') && !can('transactions', 'read')) return;
+    const d = new Date();
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const prev = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+    const prevMonth = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+    const monthBounds = (yyyyMm: string) => {
+      const [y, m] = yyyyMm.split('-').map(Number);
+      return {
+        from: `${yyyyMm}-01`,
+        to: `${yyyyMm}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`,
+      };
+    };
+    const warm = [
+      { period: 'this_month' as const, selectedMonth: month },
+      { period: 'select_month' as const, selectedMonth: prevMonth },
+      { period: 'select_month' as const, selectedMonth: month },
+    ];
+    for (const t of warm) {
+      void qc.prefetchQuery({
+        queryKey: [
+          'finance-dashboard-summary',
+          t.period,
+          t.selectedMonth,
+          '',
+          '',
+        ],
+        queryFn: async () => {
+          const params: Record<string, string> = { period: t.period };
+          if (t.period === 'select_month') {
+            params.month = t.selectedMonth;
+            Object.assign(params, monthBounds(t.selectedMonth));
+          }
+          const data = (await api.get('/finance/dashboard-summary', { params })).data.data;
+          writeFinanceDashCache(
+            financeDashCacheParts({ period: t.period, selectedMonth: t.selectedMonth }),
+            data
+          );
+          return data;
+        },
+        staleTime: 60_000,
+      });
+    }
+  }, [accessToken, can, qc]);
 
   const title =
     titles[location.pathname] ||

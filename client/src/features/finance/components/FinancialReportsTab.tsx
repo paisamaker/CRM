@@ -50,20 +50,34 @@ const COLORS = [
 ];
 
 export function FinancialReportsTab() {
+  const currentMonthValue = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  })();
   const [period, setPeriod] = useState<string>('this_year');
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthValue);
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
 
   const { data: reportData, isLoading } = useQuery({
-    queryKey: ['finance-reports', period, customFrom, customTo],
+    queryKey: ['finance-reports', period, selectedMonth, customFrom, customTo],
     queryFn: async () => {
-      const params: any = { period };
-      if (period === 'custom') {
+      const params: Record<string, string> = { period };
+      if (period === 'select_month') {
+        const month = selectedMonth || currentMonthValue;
+        params.month = month;
+        const [y, m] = month.split('-').map(Number);
+        params.from = `${month}-01`;
+        params.to = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+      } else if (period === 'custom') {
         if (customFrom) params.from = customFrom;
         if (customTo) params.to = customTo;
       }
       return (await api.get('/finance/reports', { params })).data.data;
     },
+    staleTime: period === 'this_month' || period === 'select_month' ? 5_000 : 30_000,
+    refetchInterval: period === 'this_month' ? 20_000 : false,
+    refetchOnWindowFocus: true,
   });
 
   const summary = reportData?.summary || {
@@ -115,6 +129,7 @@ export function FinancialReportsTab() {
           <div className="flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--bg-subtle)] p-1">
             {[
               { id: 'this_month', label: 'This month' },
+              { id: 'select_month', label: 'Select month' },
               { id: 'this_year', label: 'This year' },
               { id: 'custom', label: 'Custom' },
             ].map((p) => (
@@ -132,6 +147,16 @@ export function FinancialReportsTab() {
               </button>
             ))}
           </div>
+
+          {period === 'select_month' && (
+            <Input
+              type="month"
+              className="w-40 text-xs"
+              value={selectedMonth}
+              max={currentMonthValue}
+              onChange={(e) => setSelectedMonth(e.target.value || currentMonthValue)}
+            />
+          )}
 
           {period === 'custom' && (
             <div className="flex items-center gap-2">
