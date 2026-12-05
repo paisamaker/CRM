@@ -19,6 +19,10 @@ import {
   applyPaymentRequestAmountDecision,
   applyPaymentRequestProofDecision,
 } from '../finance/paymentRequestRoutes.js';
+import {
+  applyForexInrAmountDecision,
+  applyForexInrProofDecision,
+} from '../finance/forexInrRequestRoutes.js';
 
 const router = Router();
 router.use(authenticate);
@@ -43,6 +47,13 @@ async function applyApprovalSideEffects(approval: InstanceType<typeof Approval>,
         actorId,
         approval.reason
       );
+    }
+  } else if (approval.refModel === 'ForexInrRequest') {
+    const actorId = String(approval.decidedBy || approval.requestedBy);
+    if (approval.type === 'forex_inr_request_proof') {
+      await applyForexInrProofDecision(String(approval.refId), approved, actorId, approval.reason);
+    } else {
+      await applyForexInrAmountDecision(String(approval.refId), approved, actorId, approval.reason);
     }
   } else if (approval.refModel === 'Transaction') {
     const tx = await Transaction.findById(approval.refId);
@@ -90,7 +101,12 @@ async function applyApprovalSideEffects(approval: InstanceType<typeof Approval>,
   }
 }
 
-const PAYMENT_REQUEST_APPROVAL_TYPES = ['payment_request', 'payment_request_proof'] as const;
+const PAYMENT_REQUEST_APPROVAL_TYPES = [
+  'payment_request',
+  'payment_request_proof',
+  'forex_inr_request',
+  'forex_inr_request_proof',
+] as const;
 
 router.get(
   '/',

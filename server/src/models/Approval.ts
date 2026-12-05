@@ -11,6 +11,8 @@ export const APPROVAL_TYPES = [
   'client_bill',
   'payment_request',
   'payment_request_proof',
+  'forex_inr_request',
+  'forex_inr_request_proof',
 ] as const;
 
 export interface IApproval extends Document {

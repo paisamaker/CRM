@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeftRight,
   CreditCard,
   Plus,
   Search,
@@ -21,9 +22,11 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState, TableShell } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { useAuthStore } from '@/stores/auth';
+import { isForexDesignation } from '@/lib/forex';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { PaymentRequestModal } from './PaymentRequestModal';
 import { PaymentRequestDetailModal } from './PaymentRequestDetailModal';
+import { ForexInrRequestModal } from './ForexInrRequestModal';
 import { syncFinanceQueries } from '../financeSync';
 
 export interface PaymentRequestItem {
@@ -110,8 +113,15 @@ function shortStatus(status: string) {
 export function PaymentRequestsTab() {
   const role = useAuthStore((s) => s.user?.role);
   const userId = useAuthStore((s) => s.user?.id);
+  const designation = useAuthStore((s) => s.user?.designation);
   const isCeo = role === 'ceo';
   const isFinance = role === 'finance';
+  const canRequestRupees =
+    isForexDesignation(designation) ||
+    role === 'ceo' ||
+    role === 'manager' ||
+    role === 'finance' ||
+    role === 'employee';
   const qc = useQueryClient();
 
   const [statusFilter, setStatusFilter] = useState('all');
@@ -119,6 +129,7 @@ export function PaymentRequestsTab() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
+  const [rupeeRequestOpen, setRupeeRequestOpen] = useState(false);
   const [selected, setSelected] = useState<PaymentRequestItem | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<PaymentRequestItem | null>(null);
@@ -285,7 +296,7 @@ export function PaymentRequestsTab() {
           </Select>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleSync}
@@ -295,6 +306,15 @@ export function PaymentRequestsTab() {
           >
             <RefreshCw className={cn('h-4 w-4', syncing && 'animate-spin')} />
           </button>
+          {canRequestRupees ? (
+            <Button
+              size="sm"
+              className="gap-1.5 border-transparent bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+              onClick={() => setRupeeRequestOpen(true)}
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" /> Request Rupees
+            </Button>
+          ) : null}
           <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
             <Plus className="h-3.5 w-3.5" /> New Request
           </Button>
@@ -314,11 +334,22 @@ export function PaymentRequestsTab() {
         ) : items.length === 0 ? (
           <EmptyState
             title="No payment requests"
-            description="Create a request with payee details — the owner must approve before payment and proof upload."
+            description="Create a request with payee details — the owner must approve before payment and proof upload. Forex staff can also Request Rupees against USD."
             action={
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus className="h-3.5 w-3.5 mr-1" /> New Request
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {canRequestRupees ? (
+                  <Button
+                    size="sm"
+                    className="gap-1.5 border-transparent bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                    onClick={() => setRupeeRequestOpen(true)}
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" /> Request Rupees
+                  </Button>
+                ) : null}
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  <Plus className="h-3.5 w-3.5 mr-1" /> New Request
+                </Button>
+              </div>
             }
           />
         ) : (
@@ -458,6 +489,7 @@ export function PaymentRequestsTab() {
       ) : null}
 
       <PaymentRequestModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <ForexInrRequestModal open={rupeeRequestOpen} onClose={() => setRupeeRequestOpen(false)} />
       <PaymentRequestDetailModal
         open={!!selected}
         onClose={() => setSelected(null)}

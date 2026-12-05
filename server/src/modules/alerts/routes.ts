@@ -8,6 +8,7 @@ import { Notification } from '../../models/Notification.js';
 import { Approval } from '../../models/Approval.js';
 import { PaymentRequest } from '../../models/PaymentRequest.js';
 import { ForexRequest } from '../../models/ForexRequest.js';
+import { ForexInrRequest } from '../../models/ForexInrRequest.js';
 import { Conversation } from '../../models/Conversation.js';
 import { ChatMessage } from '../../models/ChatMessage.js';
 import { LeaveRequest } from '../../models/LeaveRequest.js';
@@ -20,7 +21,12 @@ import { runAlertEngine } from '../../jobs/alertEngine.js';
 const router = Router();
 router.use(authenticate);
 
-const PAYMENT_REQUEST_APPROVAL_TYPES = ['payment_request', 'payment_request_proof'];
+const PAYMENT_REQUEST_APPROVAL_TYPES = [
+  'payment_request',
+  'payment_request_proof',
+  'forex_inr_request',
+  'forex_inr_request_proof',
+];
 
 router.get(
   '/',
@@ -135,20 +141,32 @@ router.get(
 
     const forexBadgePromise = (async () => {
       if (role === 'ceo' || role === 'manager') {
-        // Count info requests OR any request with a pending USD transfer (1st or later partial)
-        return ForexRequest.countDocuments({
-          $or: [
-            { status: { $in: ['INFO_REQUESTED', 'AWAITING_CEO_APPROVAL'] } },
-            { 'transfers.status': 'pending_approval' },
-          ],
-        });
+        const [fxPending, inrPending] = await Promise.all([
+          ForexRequest.countDocuments({
+            $or: [
+              { status: { $in: ['INFO_REQUESTED', 'AWAITING_CEO_APPROVAL'] } },
+              { 'transfers.status': 'pending_approval' },
+            ],
+          }),
+          ForexInrRequest.countDocuments({
+            status: { $in: ['pending', 'awaiting_final_approval'] },
+          }),
+        ]);
+        return fxPending + inrPending;
       }
       const me = await User.findById(userId).select('designation').lean();
       if (!isForexDesignation(me?.designation)) return 0;
-      return ForexRequest.countDocuments({
-        assignedTo: userId,
-        status: { $in: ['PENDING_FOREX_APPROVAL', 'INFO_REQUESTED'] },
-      });
+      const [assigned, myInr] = await Promise.all([
+        ForexRequest.countDocuments({
+          assignedTo: userId,
+          status: { $in: ['PENDING_FOREX_APPROVAL', 'INFO_REQUESTED'] },
+        }),
+        ForexInrRequest.countDocuments({
+          createdBy: userId,
+          status: { $in: ['approved', 'awaiting_final_approval'] },
+        }),
+      ]);
+      return assigned + myInr;
     })();
 
     const [pendingApprovals, paymentActionable, projectNotifs, meetingNotifs, pendingLeaves, conversationIds, forexRequests] =

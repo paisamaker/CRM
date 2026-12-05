@@ -36,6 +36,7 @@ import documentRoutes from './documentRoutes.js';
 import paymentRequestRoutes from './paymentRequestRoutes.js';
 import creditRoutes from './creditRoutes.js';
 import forexRoutes from './forexRoutes.js';
+import forexInrRequestRoutes from './forexInrRequestRoutes.js';
 import {
   startOfDay,
   endOfDay,
@@ -64,6 +65,7 @@ router.use('/salaries', salaryRoutes);
 router.use('/documents', documentRoutes);
 router.use('/payment-requests', paymentRequestRoutes);
 router.use('/credit', creditRoutes);
+router.use('/forex-inr-requests', forexInrRequestRoutes);
 router.use('/forex', forexRoutes);
 
 export function parseFlexibleDate(val: unknown): Date | null {
